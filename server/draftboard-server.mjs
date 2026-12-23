@@ -440,8 +440,10 @@ async function handle(req, res) {
     const d = q.design.get(id); if (!d) throw new HttpError(404, 'Not found');
     const role = roleOf(d, user);
     if (sub === '/restore' && m === 'POST') { need(role, 'owner'); q.restore.run(id); log(`${user || 'someone'} restored design ${id}`); return send(res, 200, { ok: true }); }
-    if (sub === '' && m === 'DELETE' && d.deleted && url.searchParams.get('permanent') === '1') {
-      need(role, 'owner'); q.hardDelete.run(id); log(`${user || 'someone'} permanently deleted design ${id}`); return send(res, 200, { ok: true });
+    if (sub === '' && m === 'DELETE' && url.searchParams.get('permanent') === '1') {
+      need(role, 'owner');
+      if (!d.deleted) throw new HttpError(409, 'This design was restored and is no longer in Recently deleted');
+      q.hardDelete.run(id); log(`${user || 'someone'} permanently deleted design ${id}`); return send(res, 200, { ok: true });
     }
     if (d.deleted) { if (!role) throw new HttpError(404, 'Not found'); throw new HttpError(410, 'This design was deleted. Restore it from Shared designs › Recently deleted.'); }
     need(role, 'viewer');
