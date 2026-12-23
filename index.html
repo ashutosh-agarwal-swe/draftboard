@@ -5958,6 +5958,8 @@ vpObs.observe(vp);
 const fileToURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 const loadImage = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
 const SVG_BAD_TAGS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed', 'audio', 'video', 'animate', 'set', 'animatetransform', 'animatemotion', 'handler', 'listener', 'base', 'link', 'meta', 'a']);
+const cssNorm = s => String(s || '').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\\([0-9a-f]{1,6}\s?|.)/gi, (_, c) => /^[0-9a-f]/i.test(c) ? String.fromCodePoint(Math.min(0x10ffff, parseInt(c, 16) || 0xfffd)) : c);
+const hasBadCss = s => /@import|javascript:|expression\s*\(|url\s*\((?!\s*['"]?#)/i.test(cssNorm(s));
 function sanitizeSvgText(txt) {
   if (/<!DOCTYPE|<!ENTITY/i.test(txt)) throw new Error('Unsafe SVG');
   const d = new DOMParser().parseFromString(txt, 'image/svg+xml');
@@ -5967,18 +5969,18 @@ function sanitizeSvgText(txt) {
     for (const c of [...el.children]) {
       const tag = c.localName.toLowerCase();
       if (SVG_BAD_TAGS.has(tag)) { c.remove(); continue; }
-      if (tag === 'style' && (/@import|javascript:|expression\s*\(|url\s*\((?!\s*['"]?#)/i.test(c.textContent || ''))) { c.remove(); continue; }
+      if (tag === 'style' && hasBadCss(c.textContent)) { c.remove(); continue; }
       for (const a of [...c.attributes]) {
         const n = a.name.toLowerCase(), ln = a.localName.toLowerCase(), v = a.value;
         if (n.startsWith('on') || (/^(href|src|action|formaction)$/.test(ln) && !/^#[A-Za-z0-9_-]+$/.test(v.trim()))) { c.removeAttribute(a.name); continue; }
-        if (/url\s*\((?!\s*['"]?#)/i.test(v) || /javascript:|expression\s*\(/i.test(v)) c.removeAttribute(a.name);
+        if (hasBadCss(v)) c.removeAttribute(a.name);
       }
       clean(c, depth + 1);
     }
   };
   for (const a of [...d.documentElement.attributes]) {
     const n = a.name.toLowerCase(), v = a.value;
-    if (n.startsWith('on') || /url\s*\((?!\s*['"]?#)/i.test(v) || /javascript:/i.test(v)) d.documentElement.removeAttribute(a.name);
+    if (n.startsWith('on') || hasBadCss(v)) d.documentElement.removeAttribute(a.name);
   }
   clean(d.documentElement, 0);
   return new XMLSerializer().serializeToString(d.documentElement);
