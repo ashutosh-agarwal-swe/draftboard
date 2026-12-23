@@ -112,7 +112,7 @@ if (db.prepare('PRAGMA user_version').get().user_version < 1) {
     UPDATE snapshots SET bytes = LENGTH(CAST(data AS BLOB)); UPDATE templates SET bytes = LENGTH(CAST(data AS BLOB)); PRAGMA user_version = 1;`);
 }
 // The storage total is added up on every write. These let it be read from small indexes, not from rows that hold whole images.
-db.exec('CREATE INDEX IF NOT EXISTS designs_bytes ON designs (bytes); CREATE INDEX IF NOT EXISTS assets_size ON assets (size); CREATE INDEX IF NOT EXISTS snapshots_bytes ON snapshots (bytes); CREATE INDEX IF NOT EXISTS templates_bytes ON templates (bytes)');
+db.exec('CREATE INDEX IF NOT EXISTS designs_bytes ON designs (bytes); CREATE INDEX IF NOT EXISTS assets_size ON assets (size); CREATE INDEX IF NOT EXISTS snapshots_bytes ON snapshots (bytes); CREATE INDEX IF NOT EXISTS templates_bytes ON templates (bytes); CREATE TABLE IF NOT EXISTS asset_uploaders (asset_id TEXT NOT NULL REFERENCES assets(id) ON DELETE CASCADE, user TEXT NOT NULL, PRIMARY KEY (asset_id, user))');
 for (const f of [DATA + '-wal', DATA + '-shm']) try { fs.chmodSync(f, 0o600); } catch (_) {}
 const q = {
   list: db.prepare('SELECT id, name, updated, thumb, created_by, general FROM designs WHERE deleted = 0 ORDER BY updated DESC LIMIT 2000'),
@@ -158,6 +158,8 @@ const q = {
   asset: db.prepare('SELECT type, bytes, uploaded_by FROM assets WHERE id = ?'),
   hasAsset: db.prepare('SELECT 1 FROM assets WHERE id = ?'),
   putAsset: db.prepare('INSERT OR IGNORE INTO assets (id, type, size, bytes, created, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)'),
+  addAssetUploader: db.prepare('INSERT OR IGNORE INTO asset_uploaders (asset_id, user) VALUES (?, ?)'),
+  didUploadAsset: db.prepare('SELECT 1 FROM asset_uploaders WHERE asset_id = ? AND user = ?'),
   touchAsset: db.prepare('UPDATE assets SET created = ?1 WHERE id = ?2 AND created < ?1 - 1200000'),
   assetIds: db.prepare('SELECT id FROM assets WHERE created < ?'),
   delAsset: db.prepare('DELETE FROM assets WHERE id = ?'),
@@ -327,7 +329,7 @@ function roleOf(d, user) {
 }
 const need = (role, min) => { if (!role) throw new HttpError(404, 'Not found'); if (RANK[role] < RANK[min]) throw new HttpError(403, min === 'owner' ? 'Only the owner or a server admin can do that' : 'You can view this design but not change it'); };
 function canReadAsset(id, uploadedBy, user) {
-  if (!PERMS() || ADMINS.has(user) || (user && uploadedBy === user)) return true;
+  if (!PERMS() || ADMINS.has(user) || (user && (uploadedBy === user || q.didUploadAsset.get(id, user)))) return true;
   const needle = `"blob":"${id}"`;
   if (q.assetInBrand.get(needle) || q.assetInTpl.get(needle)) return true;
   for (const d of q.assetDesigns.iterate(id)) if (!d.deleted && roleOf(d, user)) return true;
@@ -598,6 +600,7 @@ async function handle(req, res) {
       if (q.totalBytes.get().n + buf.length > LIMITS.storage) throw new HttpError(507, 'Storage is full');
       q.putAsset.run(id, type, buf.length, buf, Date.now(), user);
     } else q.touchAsset.run(Date.now(), id);
+    if (user) q.addAssetUploader.run(id, user);
     return send(res, 201, { id });
   }
   if ((mm = /^\/api\/assets\/([a-f0-9]{64})$/.exec(p)) && m === 'GET') {
