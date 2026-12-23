@@ -5972,7 +5972,8 @@ function sanitizeSvgText(txt) {
       if (tag === 'style' && hasBadCss(c.textContent)) { c.remove(); continue; }
       for (const a of [...c.attributes]) {
         const n = a.name.toLowerCase(), ln = a.localName.toLowerCase(), v = a.value;
-        if (n.startsWith('on') || (/^(href|src|action|formaction)$/.test(ln) && !/^#[A-Za-z0-9_-]+$/.test(v.trim()))) { c.removeAttribute(a.name); continue; }
+        const okHref = /^#[A-Za-z0-9_-]+$/.test(v.trim()) || (tag === 'image' && ln === 'href' && /^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=\s]+$/i.test(v.trim()));
+        if (n.startsWith('on') || (/^(href|src|action|formaction)$/.test(ln) && !okHref)) { c.removeAttribute(a.name); continue; }
         if (hasBadCss(v)) c.removeAttribute(a.name);
       }
       clean(c, depth + 1);
