@@ -4224,7 +4224,7 @@ const serverBackend = {
         }
       },
       async post(writes, tries = 0) {
-        if (live !== s) return;
+        if (tries > 0 && live !== s) return;
         try {
           const r = await api(`/api/designs/${did}/write`, { method: 'POST', body: JSON.stringify({ client, writes }) });
           if (live !== s) return;
