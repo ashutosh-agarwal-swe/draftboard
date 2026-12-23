@@ -5967,18 +5967,18 @@ function sanitizeSvgText(txt) {
     for (const c of [...el.children]) {
       const tag = c.localName.toLowerCase();
       if (SVG_BAD_TAGS.has(tag)) { c.remove(); continue; }
-      if (tag === 'style' && (/@import|javascript:|expression\s*\(|url\s*\(\s*['"]?(?!#)/i.test(c.textContent || ''))) { c.remove(); continue; }
+      if (tag === 'style' && (/@import|javascript:|expression\s*\(|url\s*\((?!\s*['"]?#)/i.test(c.textContent || ''))) { c.remove(); continue; }
       for (const a of [...c.attributes]) {
         const n = a.name.toLowerCase(), ln = a.localName.toLowerCase(), v = a.value;
         if (n.startsWith('on') || (/^(href|src|action|formaction)$/.test(ln) && !/^#[A-Za-z0-9_-]+$/.test(v.trim()))) { c.removeAttribute(a.name); continue; }
-        if (/url\s*\(\s*['"]?(?!#)/i.test(v) || /javascript:|expression\s*\(/i.test(v)) c.removeAttribute(a.name);
+        if (/url\s*\((?!\s*['"]?#)/i.test(v) || /javascript:|expression\s*\(/i.test(v)) c.removeAttribute(a.name);
       }
       clean(c, depth + 1);
     }
   };
   for (const a of [...d.documentElement.attributes]) {
     const n = a.name.toLowerCase(), v = a.value;
-    if (n.startsWith('on') || /url\s*\(\s*['"]?(?!#)/i.test(v) || /javascript:/i.test(v)) d.documentElement.removeAttribute(a.name);
+    if (n.startsWith('on') || /url\s*\((?!\s*['"]?#)/i.test(v) || /javascript:/i.test(v)) d.documentElement.removeAttribute(a.name);
   }
   clean(d.documentElement, 0);
   return new XMLSerializer().serializeToString(d.documentElement);
