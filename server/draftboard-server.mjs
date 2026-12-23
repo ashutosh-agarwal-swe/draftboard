@@ -586,7 +586,9 @@ async function handle(req, res) {
       const b = await json(req, 200000);
       if (!isObj(b.ds) || !depthOk(b.ds) || !Array.isArray(b.logos) || b.logos.length > 24) throw new HttpError(400, 'Bad brand kit');
       const logos = b.logos.map(l => { if (!isObj(l) || !checkValue('a:x', { blob: l.blob }, user)) throw new HttpError(400, 'Bad logo'); const dim = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(20000, v) : 1; return { blob: l.blob, w: dim(l.w), h: dim(l.h), name: text(l.name, 60) || 'Logo' }; });
-      const data = JSON.stringify({ ds: b.ds, logos }); if (Buffer.byteLength(data) > 150000) throw new HttpError(413, 'Brand kit too large');
+      const data = JSON.stringify({ ds: b.ds, logos }), size = Buffer.byteLength(data); if (size > 150000) throw new HttpError(413, 'Brand kit too large');
+      const prev = q.brandGet.get(), delta = size - (prev ? Buffer.byteLength(prev.data) : 0);
+      if (delta > 0 && q.totalBytes.get().n + delta > LIMITS.storage) throw new HttpError(507, 'Storage is full');
       q.brandPut.run(data, Date.now(), user); log(`${user || 'someone'} updated the team brand kit`);
       return send(res, 200, { ok: true });
     }
