@@ -4528,8 +4528,26 @@ function payload() {
 function insertPayload(p) {
   if (!p || !Array.isArray(p.els) || !p.els.length) return;
   if (els().length + p.els.length > MAX_ELS) return toast(`A page can hold ${MAX_ELS.toLocaleString()} items at most`);
-  Object.entries(p.assets && typeof p.assets === 'object' ? p.assets : {}).forEach(([k, v]) => { const a = ID_RE.test(k) && !doc.assets[k] && sAsset(v); if (a) doc.assets[k] = a; });
-  const add = remapGroups(p.els.map(sanEl).filter(Boolean).map(e => ({ ...e, _o: e.id, id: uid(), x: e.x + 24, y: e.y + 24, lock: false })));
+  const fmap = {};
+  Object.entries(p.assets && typeof p.assets === 'object' ? p.assets : {}).forEach(([k, v]) => {
+    const a = ID_RE.test(k) && !doc.assets[k] && sAsset(v);
+    if (!a) return;
+    if (isFontAsset(a)) {
+      const same = customFonts().find(([, b]) => b.src === a.src);
+      if (same) { fmap[k] = same[0]; return; }
+      if (customFonts().length >= 20) return;
+    }
+    doc.assets[k] = a;
+  });
+  const fixFont = e => {
+    if (typeof e.font === 'string' && e.font.startsWith('custom:')) {
+      const fid = e.font.slice(7);
+      if (fmap[fid]) e.font = 'custom:' + fmap[fid];
+      else if (!doc.assets[fid]) e.font = DEF.text.font;
+    }
+    return e;
+  };
+  const add = remapGroups(p.els.map(sanEl).filter(Boolean).map(e => fixFont({ ...e, _o: e.id, id: uid(), x: e.x + 24, y: e.y + 24, lock: false })));
   els().push(...add); sel = add.map(e => e.id); done(); renderAssets();
 }
 function copyStyle() {
@@ -4540,7 +4558,12 @@ function copyStyle() {
 }
 function pasteStyle() {
   if (!styleClip) return;
-  Object.entries(styleClip.fonts || {}).forEach(([k, a]) => { if (!doc.assets[k]) doc.assets[k] = a; }); if (styleClip.fonts) renderAssets();
+  Object.entries(styleClip.fonts || {}).forEach(([k, a]) => {
+    if (doc.assets[k]) return;
+    if (isFontAsset(a) && (customFonts().some(([, b]) => b.src === a.src) || customFonts().length >= 20)) return;
+    doc.assets[k] = a;
+  });
+  if (styleClip.fonts) renderAssets();
   selEls().filter(e => !e.lock).forEach(e => {
     Object.entries(styleClip.props).forEach(([k, v]) => {
       const ok = STYLE_KEYS.common.includes(k) || STYLE_KEYS[e.type].includes(k) || (k === 'stroke' && (e.type === 'line' || e.type === 'path'));
