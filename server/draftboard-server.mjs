@@ -190,10 +190,14 @@ function depthOk(v, d = 0) { if (d > 32) return false; if (v && typeof v === 'ob
 const jsonLen = v => Buffer.byteLength(JSON.stringify(v));
 const text = (v, max, d = '') => (typeof v === 'string' ? v : d).slice(0, max);
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
-function checkValue(k, v) {
+function checkValue(k, v, user) {
   if (v === null) return k !== 'meta';
   if (!isObj(v) || !depthOk(v)) return false;
-  if (k.startsWith('a:')) return typeof v.blob === 'string' && /^[a-f0-9]{64}$/.test(v.blob) && q.hasAsset.get(v.blob) !== undefined;
+  if (k.startsWith('a:')) {
+    if (typeof v.blob !== 'string' || !/^[a-f0-9]{64}$/.test(v.blob)) return false;
+    const a = q.asset.get(v.blob);
+    return !!a && canReadAsset(v.blob, a.uploaded_by, user);
+  }
   return true;
 }
 
@@ -403,7 +407,7 @@ async function handle(req, res) {
       if (q.count.get().n >= LIMITS.designs) throw new HttpError(507, 'The server has reached its design limit');
       const keys = isObj(b.keys) ? Object.entries(b.keys) : [];
       if (!keys.length || keys.length > LIMITS.keysPerDesign) throw new HttpError(400, 'Bad design');
-      for (const [k, v] of keys) if (!KEY.test(k) || !checkValue(k, v) || v === null || jsonLen(v) > LIMITS.value) throw new HttpError(400, `Bad part: ${k.slice(0, 50)}`);
+      for (const [k, v] of keys) if (!KEY.test(k) || !checkValue(k, v, user) || v === null || jsonLen(v) > LIMITS.value) throw new HttpError(400, `Bad part: ${k.slice(0, 50)}`);
       if (!keys.some(([k]) => k === 'meta')) throw new HttpError(400, 'Bad design');
       const id = newId(), now = Date.now(), name = text(b.keys.meta.name, 120) || 'Untitled design';
       let total = 0; for (const [, v] of keys) total += jsonLen(v);
@@ -479,7 +483,7 @@ async function handle(req, res) {
       const b = await json(req, LIMITS.writeBody);
       if (typeof b.client !== 'string' || !CLIENT.test(b.client) || !Array.isArray(b.writes) || !b.writes.length || b.writes.length > 5000) throw new HttpError(400, 'Bad write');
       for (const w of b.writes) {
-        if (!isObj(w) || typeof w.k !== 'string' || !KEY.test(w.k) || !checkValue(w.k, w.v) || (w.v && jsonLen(w.v) > LIMITS.value)) throw new HttpError(400, `Bad part: ${text(w && w.k, 50, 'unnamed')}`);
+        if (!isObj(w) || typeof w.k !== 'string' || !KEY.test(w.k) || !checkValue(w.k, w.v, user) || (w.v && jsonLen(w.v) > LIMITS.value)) throw new HttpError(400, `Bad part: ${text(w && w.k, 50, 'unnamed')}`);
       }
       const now = Date.now(), out = [];
       const grow = b.writes.reduce((n, w) => n + (w.v ? jsonLen(w.v) : 0), 0);
@@ -560,7 +564,7 @@ async function handle(req, res) {
       if (q.tplCount.get().n >= LIMITS.templates) throw new HttpError(507, 'The template library is full');
       if (!isObj(b.page) || !Array.isArray(b.page.els) || b.page.els.length > 5000 || !depthOk(b.page)) throw new HttpError(400, 'Bad template');
       const dim = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(20000, v) : 1, w = Math.round(dim(b.w)), h = Math.round(dim(b.h)); if (!(w >= 16 && w <= 8000 && h >= 16 && h <= 8000)) throw new HttpError(400, 'Bad template size');
-      const assets = {}; for (const [k, v] of Object.entries(isObj(b.assets) ? b.assets : {})) { if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || !isObj(v) || !checkValue('a:' + k, v)) throw new HttpError(400, 'Bad template image'); assets[k] = { blob: v.blob, w: dim(v.w), h: dim(v.h), ...(typeof v.f === 'string' ? { f: v.f.slice(0, 60) } : {}) }; }
+      const assets = {}; for (const [k, v] of Object.entries(isObj(b.assets) ? b.assets : {})) { if (!/^[A-Za-z0-9_-]{1,40}$/.test(k) || !isObj(v) || !checkValue('a:' + k, v, user)) throw new HttpError(400, 'Bad template image'); assets[k] = { blob: v.blob, w: dim(v.w), h: dim(v.h), ...(typeof v.f === 'string' ? { f: v.f.slice(0, 60) } : {}) }; }
       const thumb = typeof b.thumb === 'string' && b.thumb.length <= 40000 && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(b.thumb) ? b.thumb : '';
       const data = JSON.stringify({ page: b.page, assets }), size = Buffer.byteLength(data), id = newId();
       if (q.totalBytes.get().n + size > LIMITS.storage) throw new HttpError(507, 'Storage is full');
@@ -579,7 +583,7 @@ async function handle(req, res) {
       if (!isAdmin && !brandOpen) throw new HttpError(403, 'Only the server admins can change the team brand kit');
       const b = await json(req, 200000);
       if (!isObj(b.ds) || !depthOk(b.ds) || !Array.isArray(b.logos) || b.logos.length > 24) throw new HttpError(400, 'Bad brand kit');
-      const logos = b.logos.map(l => { if (!isObj(l) || !checkValue('a:x', { blob: l.blob })) throw new HttpError(400, 'Bad logo'); const dim = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(20000, v) : 1; return { blob: l.blob, w: dim(l.w), h: dim(l.h), name: text(l.name, 60) || 'Logo' }; });
+      const logos = b.logos.map(l => { if (!isObj(l) || !checkValue('a:x', { blob: l.blob }, user)) throw new HttpError(400, 'Bad logo'); const dim = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(20000, v) : 1; return { blob: l.blob, w: dim(l.w), h: dim(l.h), name: text(l.name, 60) || 'Logo' }; });
       const data = JSON.stringify({ ds: b.ds, logos }); if (Buffer.byteLength(data) > 150000) throw new HttpError(413, 'Brand kit too large');
       q.brandPut.run(data, Date.now(), user); log(`${user || 'someone'} updated the team brand kit`);
       return send(res, 200, { ok: true });
