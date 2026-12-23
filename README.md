@@ -241,6 +241,7 @@ There are two limitations to know about. Version history and Recently deleted co
 | `DRAFTBOARD_TOKENS` | (none) | `name:token,name:token`, one token per person. Names appear on cursors and in the server log, and are what "Who can open this design" uses. Each token must be at least 24 characters. |
 | `DRAFTBOARD_TOKEN` | (none) | One shared token for everyone. Everyone is then the same person, so per-design access is off and anyone can do everything. |
 | `DRAFTBOARD_USER_HEADER` | (none) | Trust a sign-in proxy that puts the user's name in this header, for example `X-Forwarded-User`. Allowed only with `HOST=127.0.0.1`, and the proxy **must** overwrite any value the browser sends. |
+| `DRAFTBOARD_TRUST_PROXY` | off | `1` reads the visitor's IP from `X-Real-IP` or `X-Forwarded-For` for sign-in and request rate limits. Allowed only with `HOST=127.0.0.1` behind a trusted reverse proxy. |
 | `DRAFTBOARD_INSECURE_NO_AUTH` | off | `1` lets anyone in without signing in, only on `127.0.0.1`. Use it to try the server alone. |
 | `HOST`, `PORT` | `127.0.0.1`, `8790` | Where the server listens. |
 | `DRAFTBOARD_HOSTS` | (localhost names) | The host names people use to reach the server, comma-separated, for example `draftboard.example.com`. Required behind a proxy; the server warns at start-up if it's missing. |

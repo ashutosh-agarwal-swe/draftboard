@@ -10,6 +10,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Draftboard</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpath fill='%23c8371e' d='M7 2h9a14 14 0 0 1 14 14v9a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;700&family=Inter:wght@400;700&family=Space+Grotesk:wght@400;700&family=Montserrat:wght@400;700&family=Oswald:wght@400;700&family=Archivo+Black&family=Bebas+Neue&family=DM+Serif+Display&family=Playfair+Display:wght@400;700&family=Lora:wght@400;700&family=Caveat:wght@400;700&family=IBM+Plex+Mono:wght@400;700&display=swap">
@@ -1018,7 +1019,6 @@ function newDoc(w = 1080, h = 1080, dpi = 96) {
   return { v: 3, id: uid(), name: 'Untitled design', w, h, dpi, pages: [{ id: uid(), bg: '#ffffff', grad: null, tk: null, comments: [], els: [] }], assets: {}, ds: normDS(typeof brandCache !== 'undefined' && brandCache ? clone(brandCache.ds) : lsGet('draftboard.ds.default', null)) };
 }
 function sampleDoc() { const d = newDoc(); d.name = 'Sample design'; d.pages = [materialize(TPL[0], d.w, d.h), materialize(TPL[1], d.w, d.h)]; return d; }
-function migrate(d) { return sanDoc(d); }
 
 // ---------- images & fonts ----------
 const imgCache = new Map();
@@ -2150,7 +2150,7 @@ const CARD_STYLES = [
 ];
 const CARD_FIELDS = [['name', 'Name', 'Alex Morgan'], ['title', 'Job title', 'Design lead'], ['company', 'Company', 'Northwind Studio'], ['phone', 'Phone', '+1 555 0100'],
   ['email', 'Email', 'alex@example.com'], ['web', 'Website', 'example.com'], ['addr', 'Address', '12 Harbour Street, Springfield'], ['tag', 'Tagline (back of card)', 'Good design, on time']];
-const vEsc = v => String(v).replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
+const vEsc = v => String(v).replace(/\r\n?/g, '\n').replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
 function vCard(c) {
   const parts = c.name.trim().split(/\s+/), last = parts.length > 1 ? parts.pop() : '', first = parts.join(' ');
   const L = ['BEGIN:VCARD', 'VERSION:3.0', `N:${vEsc(last)};${vEsc(first)};;;`, `FN:${vEsc(c.name)}`];
@@ -2757,6 +2757,7 @@ async function exportVideo(o) {
   const sc = o.long / Math.max(doc.w, doc.h), W = Math.max(2, Math.round(doc.w * sc / 2) * 2), H = Math.max(2, Math.round(doc.h * sc / 2) * 2), k = W / doc.w;
   const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'), prev = document.createElement('canvas'); prev.width = W; prev.height = H;
+  const cur2 = document.createElement('canvas'); cur2.width = W; cur2.height = H; const cur2ctx = cur2.getContext('2d');
   const TR = .5, durs = pages.map(p => o.hold ?? Math.max(2, pageAnimEnd(p) + 2.5)), starts = [];
   let acc = 0; for (const d of durs) { starts.push(acc); acc += d; }
   const total = acc;
@@ -2797,7 +2798,7 @@ async function exportVideo(o) {
     if (tr) {
       const e = easeOut(t / TR), pctx = prev.getContext('2d');
       pctx.setTransform(1, 0, 0, 1, 0, 0); drawPage(pctx, pages[i - 1], k);
-      const cur2 = document.createElement('canvas'); cur2.width = W; cur2.height = H; cur2.getContext('2d').drawImage(cv, 0, 0);
+      cur2ctx.clearRect(0, 0, W, H); cur2ctx.drawImage(cv, 0, 0);
       ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, H);
       if (tr === 'fade') { ctx.drawImage(prev, 0, 0); ctx.globalAlpha = e; ctx.drawImage(cur2, 0, 0); }
       else if (tr === 'slide') { ctx.drawImage(prev, -e * W, 0); ctx.drawImage(cur2, (1 - e) * W, 0); }
@@ -3499,6 +3500,7 @@ async function importSvgFile(f) {
 // what's behind them stay out, so blacking out a name in a design really removes it from the PDF, and nobody can hide text in one
 // for a search engine or an AI to read.
 function seenText(p, el, region) {
+  if (el.size * 72 / (doc.dpi || 96) < 4) return () => false;
   const b = region || aabb(el), l = Math.max(0, b.l), t = Math.max(0, b.t), w = Math.min(doc.w, b.r) - l, h = Math.min(doc.h, b.b) - t;
   if (w < .5 || h < .5) return () => false;
   const k = Math.min(16 / el.size, Math.sqrt(3e6 / (w * h)), 4), W = Math.ceil(w * k) + 1, H = Math.ceil(h * k) + 1;
@@ -3514,7 +3516,7 @@ function seenText(p, el, region) {
     if (x1 < 0 || y1 < 0 || x0 >= W || y0 >= H) return false;
     // ink that falls off the page counts as unseen, in proportion
     const part = (Math.min(W, x1) - Math.max(0, x0)) * (Math.min(H, y1) - Math.max(0, y0)) / Math.max(1, (x1 - x0) * (y1 - y0));
-    for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) { const i = (y * W + x) * 4; if (T[i + 3] < 100) continue; ink++; if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 48) seen++; }
+    for (let y = Math.max(0, y0); y < Math.min(H, y1); y++) for (let x = Math.max(0, x0); x < Math.min(W, x1); x++) { const i = (y * W + x) * 4; if (T[i + 3] < 100) continue; ink++; if (Math.abs(A[i] - B[i]) + Math.abs(A[i + 1] - B[i + 1]) + Math.abs(A[i + 2] - B[i + 2]) > 90) seen++; }
     return ink > 0 && seen / ink * part >= .6;
   };
 }
@@ -3712,9 +3714,10 @@ function stlBytes(shapes, o) {
   const F = slabFaces(shapes.flatMap(s => [s.outer, ...s.holes]));
   for (const [a, b, c] of F.tris) { T.push([[a[0], a[1], z1], [b[0], b[1], z1], [c[0], c[1], z1]]); T.push([[a[0], a[1], z0], [c[0], c[1], z0], [b[0], b[1], z0]]); }
   for (const [a, b] of F.walls) { T.push([[a[0], a[1], z0], [b[0], b[1], z0], [b[0], b[1], z1]]); T.push([[a[0], a[1], z0], [b[0], b[1], z1], [a[0], a[1], z1]]); }
-  if (o.base > 0) { // a plate under everything, with a margin
-    const xs = shapes.flatMap(s => s.outer.map(p => p[0])), ys = shapes.flatMap(s => s.outer.map(p => p[1])), mg = o.margin || 0;
-    const l = Math.min(...xs) - mg, r = Math.max(...xs) + mg, b = Math.min(...ys) - mg, t = Math.max(...ys) + mg, h = o.base;
+  if (o.base > 0 && shapes.length) { // a plate under everything, with a margin
+    let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+    for (const s of shapes) for (const [px, py] of s.outer) { if (px < minX) minX = px; if (px > maxX) maxX = px; if (py < minY) minY = py; if (py > maxY) maxY = py; }
+    const mg = o.margin || 0, l = minX - mg, r = maxX + mg, b = minY - mg, t = maxY + mg, h = o.base;
     const q = (p1, p2, p3, p4) => { T.push([p1, p2, p3]); T.push([p1, p3, p4]); };
     q([l, b, h], [r, b, h], [r, t, h], [l, t, h]); q([l, b, 0], [l, t, 0], [r, t, 0], [r, b, 0]);
     q([l, b, 0], [r, b, 0], [r, b, h], [l, b, h]); q([r, b, 0], [r, t, 0], [r, t, h], [r, b, h]); q([r, t, 0], [l, t, 0], [l, t, h], [r, t, h]); q([l, t, 0], [l, b, 0], [l, b, h], [l, t, h]);
@@ -3857,13 +3860,14 @@ function mergeRuns(runs) {
   for (const r of runs) { if (!r.t) continue; const l = out[out.length - 1]; if (l && runKey(l) === runKey(r)) l.t += r.t; else out.push({ ...r }); }
   return out.length && out.some(r => runKey(r) !== '||||') ? out : null;
 }
-const ASSET_SRC = /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|data:font\/(woff2|woff|ttf|otf);base64,[A-Za-z0-9+/=]+|\/_blob\/[A-Za-z0-9_-]{1,80}|\/api\/assets\/[a-f0-9]{16,64})$/;
+const ASSET_SRC = /^(data:image\/(png|jpeg|gif|webp|svg\+xml);base64,[A-Za-z0-9+/=]+|data:font\/(woff2|woff|ttf|otf);base64,[A-Za-z0-9+/=]+)$/;
 const sAsset = a => a && typeof a === 'object' && typeof a.src === 'string' && a.src.length < 30e6 && ASSET_SRC.test(a.src) ? { src: a.src, ...(isFontSrc(a.src) ? { f: sFontName(a.f) || 'Uploaded font' } : {}), w: sNum(a.w, 800, 1, 20000), h: sNum(a.h, 800, 1, 20000) } : null;
 function sanDoc(d) {
   if (!d || typeof d !== 'object' || !Array.isArray(d.pages)) throw new Error('Not a Draftboard project');
   // every page, item and comment has an id of its own
   const seen = new Set(), assets = {}, once = x => { while (seen.has(x.id)) x.id = uid(); seen.add(x.id); return x; };
-  for (const [k, v] of Object.entries(d.assets && typeof d.assets === 'object' ? d.assets : {})) { const a = ID_RE.test(k) && sAsset(v); if (a) assets[k] = a; }
+  let fontCount = 0;
+  for (const [k, v] of Object.entries(d.assets && typeof d.assets === 'object' ? d.assets : {})) { const a = ID_RE.test(k) && sAsset(v); if (a) { if (isFontAsset(a)) { if (fontCount >= 20) continue; fontCount++; } assets[k] = a; } }
   const pages = d.pages.slice(0, 500).filter(p => p && typeof p === 'object').map(p => {
     const els = (Array.isArray(p.els) ? p.els : []).slice(0, MAX_ELS).map(sanEl).filter(Boolean).map(once);
     return { id: once({ id: sId(p.id) }).id, ...sPageProps(p), comments: (Array.isArray(p.comments) ? p.comments : []).slice(0, 500).map(sanComment).filter(Boolean).map(once), els };
@@ -3990,7 +3994,6 @@ function commit(rec = true) {
   for (const p of doc.pages) if (p.els.length > MAX_ELS) { const n = p.els.length - MAX_ELS; p.els.length = MAX_ELS; sel = sel.filter(byId); render(); toast(`A page can hold ${MAX_ELS.toLocaleString()} items, so ${n.toLocaleString()} weren't added.`); }
   if (syncPageNumbers()) render();
   const ch = diffKeys(); if (!ch.length) return;
-  if (live && live.autoSnap && rec) live.autoSnap(shadow);
   ch.forEach(([k, , j]) => { orderHints.delete(k); j == null ? shadow.delete(k) : shadow.set(k, j); });
   if (rec) { history.length = hi + 1; history.push({ ch, cur }); if (history.length > 200) history.shift(); hi = history.length - 1; }
   if (live) live.send(ch);
@@ -4073,14 +4076,14 @@ async function syncAssets() {
     finally { live.uploading.delete(id); }
   }
 }
-async function loadRemoteAsset(id, v) {
+async function loadRemoteAsset(id, v, sess = live) {
   if (!ID_RE.test(id) || !v || typeof v !== 'object') return;
-  live && live.assets.set(id, v);
+  sess && sess.assets.set(id, v);
   if (doc.assets[id]) return;
   try {
     const blob = await backend.fetchAsset(v);
     const a = await assetFromBlob(blob, v);
-    if (a && live) { doc.assets[id] = a; lookThumbs.id = null; render(); }
+    if (a && live === sess) { doc.assets[id] = a; lookThumbs.id = null; render(); }
   } catch (_) {}
 }
 function myIdentity() {
@@ -4097,7 +4100,7 @@ function sendPresence(patch) {
     const id = myIdentity(), body = { d: live.did, pg: page()?.id || '', sel: sel.slice(0, 20), ed: editing || '', n: id.name, c: id.color, ...p };
     const j = JSON.stringify(body); if (j === presLast) return; presLast = j;
     live.presence(body);
-  }, backend && backend.kind === 'server' ? 150 : 60);
+  }, 150);
 }
 function renderPeers() {
   const box2 = $('#peers'); if (!box2) return;
@@ -4117,9 +4120,9 @@ function setLiveUI() {
   const chip = $('#live');
   chip.hidden = !live;
   if (live) { chip.classList.toggle('off', !live.online); $('#live-t').textContent = !live.online ? 'Reconnecting…' : readOnly ? 'Live · view only' : peers.size ? `Live · ${peers.size + 1} here` : 'Live'; }
-  $('[data-m=signout]').hidden = !(backend && backend.kind === 'server' && authToken);
+  $('[data-m=signout]').hidden = !(backend && authToken);
   $('[data-m=share]').hidden = !backend || !!live;
-  $('[data-m=access]').hidden = !(live && backend.kind === 'server' && backend.perms); $('[data-m=shared]').hidden = !backend; $('[data-m=unshare]').hidden = !live;
+  $('[data-m=access]').hidden = !(live && backend.perms); $('[data-m=shared]').hidden = !backend; $('[data-m=unshare]').hidden = !live;
 }
 // Presence comes from other people's browsers: every field is checked before use.
 function onPresence(id, p, quiet) {
@@ -4177,8 +4180,9 @@ const serverBackend = {
     async brandGet() { const r = await api('/api/brand'); if (!r.brand) return null; const logos = await refsResolve(serverBackend, Object.fromEntries((r.brand.logos || []).map((l, i) => ['l' + i, l]))); return { ds: r.brand.ds, logos: (r.brand.logos || []).map((l, i) => logos['l' + i] ? { ...logos['l' + i], name: l.name } : null).filter(Boolean) }; },
     async brandPut(b) { const refs = await refsUpload(serverBackend, Object.fromEntries(b.logos.map((l, i) => ['l' + i, l]))); return api('/api/brand', { method: 'PUT', body: JSON.stringify({ ds: b.ds, logos: b.logos.map((l, i) => ({ ...refs['l' + i], name: l.name })) }) }); },
   },
-  async list() { return (await api('/api/designs')).designs; },
+  async list(offset = 0) { return api(`/api/designs?offset=${offset}&limit=200`); },
   async remove(id) { await api(`/api/designs/${encodeURIComponent(id)}`, { method: 'DELETE' }); },
+  async removePermanent(id) { await api(`/api/designs/${encodeURIComponent(id)}?permanent=1`, { method: 'DELETE' }); },
   async trash() { return (await api('/api/designs?trash=1')).designs; },
   versions: {
     async list(did) { return (await api(`/api/designs/${encodeURIComponent(did)}/versions`)).versions.map(v => ({ ...v, by: sStr(v.by, 40) })); },
@@ -4220,8 +4224,10 @@ const serverBackend = {
         }
       },
       async post(writes, tries = 0) {
+        if (live !== s) return;
         try {
           const r = await api(`/api/designs/${did}/write`, { method: 'POST', body: JSON.stringify({ client, writes }) });
+          if (live !== s) return;
           s.online = true; setLiveUI();
           for (const a of r.acks || []) {
             s.seqs.set(a.k, Math.max(s.seqs.get(a.k) || 0, a.seq));
@@ -4229,10 +4235,12 @@ const serverBackend = {
             if (n > 0) s.pending.set(a.k, n); else { s.pending.delete(a.k); const b = s.buf.get(a.k); s.buf.delete(a.k); if (b && b.seq > a.seq) applyRemote([[a.k, b.v]]); }
           }
         } catch (e) {
-          if (e.status === 403) { readOnly = true; setLiveUI(); revertToShadow(); render(); return; }
+          if (live !== s) return;
+          if (e.status === 403) { readOnly = true; s.pending.clear(); s.buf.clear(); setLiveUI(); revertToShadow(); render(); return; }
           if (e.status === 507 || (e.status >= 400 && e.status < 500 && e.status !== 429)) { /* 507: the team's storage is full, so trying again won't help */ writes.forEach(w => s.pending.delete(w.k)); toast(e.message); return; }
           s.online = false; setLiveUI();
           await new Promise(r => setTimeout(r, Math.min(15000, 500 * 2 ** tries)));
+          if (live !== s) return;
           return s.post(writes, tries + 1);
         }
       },
@@ -4246,7 +4254,7 @@ const serverBackend = {
           if (s.pending.has(k)) { const b = s.buf.get(k); if (!b || seq > b.seq) s.buf.set(k, { seq, v }); return; }
           if (seq <= (s.seqs.get(k) || 0)) return;
           s.seqs.set(k, seq);
-          if (k.startsWith('a:')) loadRemoteAsset(k.slice(2), v); else applyRemote([[k, v]]);
+          if (k.startsWith('a:')) loadRemoteAsset(k.slice(2), v, s); else applyRemote([[k, v]]);
         } else if (type === 'hello') { if (typeof data.peer === 'string') s.peer = data.peer; }
         else if (type === 'presence') { if (typeof data.peer === 'string' && data.peer !== s.peer) onPresence(data.peer, data); }
         else if (type === 'leave') { if (typeof data.peer === 'string') onPresence(data.peer, null); }
@@ -4255,11 +4263,12 @@ const serverBackend = {
       },
       async resync() {
         const r = await api(`/api/designs/${encodeURIComponent(did)}`), changes = [];
+        if (live !== s) return;
         const remote = r.keys || {};
         for (const [k, { v, seq }] of Object.entries(remote)) {
           if (s.pending.has(k) || seq <= (s.seqs.get(k) || 0)) continue;
           s.seqs.set(k, seq);
-          if (k.startsWith('a:')) loadRemoteAsset(k.slice(2), v); else if (KEY_RE.test(k)) changes.push([k, v]);
+          if (k.startsWith('a:')) loadRemoteAsset(k.slice(2), v, s); else if (KEY_RE.test(k)) changes.push([k, v]);
         }
         for (const k of shadow.keys()) if (!remote[k] && !s.pending.has(k)) changes.push([k, null]);
         applyRemote(changes);
@@ -4307,10 +4316,10 @@ async function openShared(did) {
     await saveNow();
     editing = null; cropping = null; tool = 'select'; closePop();
     doc = buildDoc(did, vals); cur = 0; sel = []; thumbCache.clear(); lookThumbs.id = null; peers.clear(); orphans.clear(); orderHints.clear();
-    live = session; readOnly = backend.readOnly === true || session.role === 'viewer';
+    live = session; readOnly = session.role === 'viewer';
     initHistory(); fitZoom(); buildTemplates(); buildTextBtns(); render(); renderAssets(); renderInspector(true); setLiveUI();
-    for (const [id, v] of assets) loadRemoteAsset(id, v);
-    try { if (backend.kind === 'server') window.history.replaceState(null, '', `?d=${did}`); else location.hash = 'd-' + did; } catch (_) {}
+    for (const [id, v] of assets) loadRemoteAsset(id, v, session);
+    try { window.history.replaceState(null, '', `?d=${did}`); } catch (_) {}
     start(); sendPresence({});
     toast(readOnly ? 'Opened view-only. You can look but not change this design.' : 'Live. Changes save for everyone as you work.');
   } catch (e) { toast(e.status === 404 ? "That shared design wasn't found" : e.status === 401 ? 'Sign in to open shared designs' : `Couldn't open it: ${e.message || 'unknown error'}`); }
@@ -4327,39 +4336,51 @@ async function shareCurrent() {
   const { v } = await modal('Share for live editing', `<p style="margin:0 0 10px">This uploads <b>${esc(doc.name)}</b> to your team's shared storage. Everyone with access can then open it from <b>File › Shared designs</b> and edit it with you in real time, with live cursors.</p><p style="margin:0;color:var(--muted);font-size:13px">You can also send people a link to it. Your personal copy stays in My designs.</p>`, [{ label: 'Cancel', v: 'x' }, { label: 'Share', v: 'ok', primary: true }]);
   if (v !== 'ok') return;
   toast('Uploading…');
-  try { await prepare(doc.pages); const id = await backend.create(doc); await openShared(id); if (backend.kind === 'server') showShareLink(); }
+  try { await prepare(doc.pages); const id = await backend.create(doc); await openShared(id); showShareLink(); }
   catch (e) { toast(`Couldn't share: ${e.message || 'unknown error'}`); }
 }
 async function showShareLink() {
   if (!live) return;
-  const link = backend.kind === 'server' ? `${location.origin}${location.pathname}?d=${live.did}` : '';
+  const link = `${location.origin}${location.pathname}?d=${live.did}`;
   const body = `<p style="margin:0 0 8px">Anyone signed in to your Draftboard server can open this link:</p><input type="text" readonly value="${esc(link)}" style="width:100%">`;
-  const { v } = await modal('Live design', body + `<p style="margin:12px 0 0;color:var(--muted);font-size:13px">${peers.size ? `${peers.size} other ${peers.size === 1 ? 'person is' : 'people are'} here now.` : 'Nobody else is here yet.'}</p>`, backend.kind === 'server' ? [{ label: 'Copy link', v: 'copy', primary: true }, { label: 'Close', v: 'x' }] : [{ label: 'Close', v: 'x', primary: true }]);
+  const { v } = await modal('Live design', body + `<p style="margin:12px 0 0;color:var(--muted);font-size:13px">${peers.size ? `${peers.size} other ${peers.size === 1 ? 'person is' : 'people are'} here now.` : 'Nobody else is here yet.'}</p>`, [{ label: 'Copy link', v: 'copy', primary: true }, { label: 'Close', v: 'x' }]);
   if (v === 'copy') { try { await navigator.clipboard.writeText(link); toast('Link copied'); } catch (_) { toast('Copy the link from the box instead'); } }
 }
-async function openSharedList(showTrash = false) {
+async function openSharedList(showTrash = false, offset = 0) {
   if (!backend) return;
-  let list = [];
-  try { list = showTrash ? await backend.trash() : await backend.list(); } catch (e) { return toast(e.status === 401 ? 'Sign in first' : `Couldn't load shared designs: ${e.message}`); }
+  let list = [], hasMore = false;
+  try {
+    if (showTrash) list = await backend.trash();
+    else { const r = await backend.list(offset); list = r.designs || []; hasMore = !!r.hasMore; }
+  } catch (e) { return toast(e.status === 401 ? 'Sign in first' : `Couldn't load shared designs: ${e.message}`); }
   const blank = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
   const card = r => showTrash
-    ? `<div class="dcard"><div><b>${esc(r.name)}</b><small>Deleted ${r.deleted ? new Date(r.deleted).toLocaleString() : ''}${r.deletedBy ? ' by ' + esc(r.deletedBy) : ''}</small><div class="row"><button type="button" data-v="restore:${esc(r.id)}">Restore</button></div></div></div>`
+    ? `<div class="dcard"><div><b>${esc(r.name)}</b><small>Deleted ${r.deleted ? new Date(r.deleted).toLocaleString() : ''}${r.deletedBy ? ' by ' + esc(r.deletedBy) : ''}</small><div class="row"><button type="button" data-v="restore:${esc(r.id)}">Restore</button><button type="button" data-v="purge:${esc(r.id)}">Delete forever</button></div></div></div>`
     : `<div class="dcard ${live && live.did === r.id ? 'cur' : ''}"><img alt="" src="${r.thumb && /^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(r.thumb) ? r.thumb : blank}"><div><b>${esc(r.name)}</b><small>${r.updated ? new Date(r.updated).toLocaleString() : ''}${r.role === 'viewer' ? ' · view only' : ''}${r.owner && backend.perms ? ` · owner ${esc(r.owner)}` : ''}</small><div class="row">${live && live.did === r.id ? '<small>Open now</small>' : `<button type="button" data-v="open:${esc(r.id)}">Open</button>${!r.role || r.role === 'owner' ? `<button type="button" data-v="del:${esc(r.id)}">Delete</button>` : ''}`}</div></div></div>`;
   const empty = showTrash ? '<p style="color:var(--muted)">Nothing was deleted in the last 30 days.</p>' : '<p style="color:var(--muted)">No shared designs yet. Open one of yours and choose File › Share for live editing.</p>';
-  const body = (list.length ? `<div class="dgrid">${list.map(card).join('')}</div>` : empty) + (showTrash ? '' : '<p style="margin:12px 0 0"><button type="button" data-v="trash:x">Recently deleted…</button></p>');
+  const nav = !showTrash && (offset > 0 || hasMore) ? `<div class="row" style="margin:12px 0 0">${offset > 0 ? '<button type="button" data-v="prev:x">← Previous 200</button>' : ''}${hasMore ? '<button type="button" data-v="next:x">Next 200 →</button>' : ''}</div>` : '';
+  const body = (list.length ? `<div class="dgrid">${list.map(card).join('')}</div>` : empty) + nav + (showTrash ? '' : '<p style="margin:12px 0 0"><button type="button" data-v="trash:x">Recently deleted…</button></p>');
   const { v } = await modal(showTrash ? 'Recently deleted shared designs' : 'Shared designs', body, showTrash ? [{ label: 'Back', v: 'back:x' }, { label: 'Close', v: 'x' }] : [{ label: 'Close', v: 'x' }]);
   if (!v || v === 'x') return;
   const [op, id] = v.split(':');
-  if (op === 'trash') return openSharedList(true);
-  if (op === 'back') return openSharedList(false);
+  if (op === 'trash') return openSharedList(true, 0);
+  if (op === 'back') return openSharedList(false, 0);
+  if (op === 'prev') return openSharedList(false, Math.max(0, offset - 200));
+  if (op === 'next') return openSharedList(false, offset + 200);
   if (!ID_RE.test(id || '')) return;
   if (op === 'open') return openShared(id);
-  if (op === 'restore') { try { await backend.restore(id); toast('Restored'); } catch (e) { toast(`Couldn't restore: ${e.message || 'no permission'}`); } return openSharedList(true); }
+  if (op === 'restore') { try { await backend.restore(id); toast('Restored'); } catch (e) { toast(`Couldn't restore: ${e.message || 'no permission'}`); } return openSharedList(true, 0); }
+  if (op === 'purge') {
+    const r = list.find(x => x.id === id);
+    const c = await modal('Delete permanently?', `<p>“${esc(r ? r.name : 'This design')}” and its version history will be permanently removed and cannot be restored.</p>`, [{ label: 'Cancel', v: 'x' }, { label: 'Delete forever', v: 'ok', primary: true }]);
+    if (c.v === 'ok') { try { await backend.removePermanent(id); toast('Permanently deleted'); } catch (e) { toast(`Couldn't delete: ${e.message || 'no permission'}`); } }
+    return openSharedList(true, 0);
+  }
   if (op === 'del') {
     const r = list.find(x => x.id === id);
     const c = await modal('Delete shared design?', `<p>“${esc(r ? r.name : 'This design')}” will be removed for everyone. Its owner or a server admin can restore it from Recently deleted for a while (30 days, unless your server is set differently).</p>`, [{ label: 'Cancel', v: 'x' }, { label: 'Delete for everyone', v: 'ok', primary: true }]);
     if (c.v === 'ok') { try { await backend.remove(id); toast('Moved to Recently deleted'); } catch (e) { toast(`Couldn't delete: ${e.message || 'no permission'}`); } }
-    openSharedList();
+    openSharedList(false, offset);
   }
 }
 let thumbPush = 0;
@@ -4369,13 +4390,25 @@ async function pushThumb() {
   try {
     const c = pageCanvas(doc.pages[0], 200 / Math.max(doc.w, doc.h)), t = c.toDataURL('image/jpeg', .6);
     if (t.length > 40000) return;
-    if (backend.kind === 'server') await api(`/api/designs/${live.did}/thumb`, { method: 'PUT', body: JSON.stringify({ thumb: t }) });
+    await api(`/api/designs/${live.did}/thumb`, { method: 'PUT', body: JSON.stringify({ thumb: t }) });
   } catch (_) {}
 }
-// On a shared computer, signing out removes the saved access token from this browser.
-function signOut() {
+// On a shared computer, signing out removes the saved access token (and optionally saved personal details) from this browser.
+async function signOut() {
+  let clearPii = false;
+  try {
+    if (localStorage.getItem('draftboard.card') || localStorage.getItem('draftboard.signatures')) {
+      const { v, f } = await modal('Sign out of the team server', '<p style="margin:0 0 10px">This removes your saved access token from this browser. Your local designs stay in My designs.</p><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" name="pii" checked> Also clear saved business card details and signatures from this browser</label>', [{ label: 'Cancel', v: 'x' }, { label: 'Sign out', v: 'ok', primary: true }]);
+      if (v !== 'ok') return;
+      clearPii = !!f.pii;
+    }
+  } catch (_) {}
   if (live) leaveLive(true);
-  authToken = ''; try { localStorage.removeItem('draftboard.token'); } catch (_) {}
+  authToken = '';
+  try {
+    localStorage.removeItem('draftboard.token');
+    if (clearPii) { localStorage.removeItem('draftboard.card'); localStorage.removeItem('draftboard.signatures'); }
+  } catch (_) {}
   backend = null; setLiveUI(); toast('Signed out. Your designs in this browser are still here.');
 }
 // The owner changed who can open this design: check our own access again.
@@ -4494,7 +4527,7 @@ function payload() {
 }
 function insertPayload(p) {
   if (!p || !Array.isArray(p.els) || !p.els.length) return;
-  if (p.els.length > MAX_ELS) return toast('That is too much to paste at once');
+  if (els().length + p.els.length > MAX_ELS) return toast(`A page can hold ${MAX_ELS.toLocaleString()} items at most`);
   Object.entries(p.assets && typeof p.assets === 'object' ? p.assets : {}).forEach(([k, v]) => { const a = ID_RE.test(k) && !doc.assets[k] && sAsset(v); if (a) doc.assets[k] = a; });
   const add = remapGroups(p.els.map(sanEl).filter(Boolean).map(e => ({ ...e, _o: e.id, id: uid(), x: e.x + 24, y: e.y + 24, lock: false })));
   els().push(...add); sel = add.map(e => e.id); done(); renderAssets();
@@ -4789,10 +4822,10 @@ function parseTokens(txt) {
   const font = v => FONTS.find(f => f.toLowerCase() === String(v).split(',')[0].replace(/["']/g, '').trim().toLowerCase());
   let j = null; try { j = JSON.parse(txt); } catch (_) {}
   if (j) {
-    const walk = (o, path) => {
-      if (o == null) return;
+    const walk = (o, path, d = 0) => {
+      if (o == null || d > 48) return;
       if (typeof o === 'string') { const h = hex(o); if (h) out.colors.push({ n: path.slice(-2).join(' ').replace(/[-_.]/g, ' ').trim() || 'Colour', c: h }); else if (/font/i.test(path.join(' ')) && font(o)) { if (/body|text|base|sans/i.test(path.join(' '))) out.fonts.body = font(o); else out.fonts.head = out.fonts.head || font(o); } return; }
-      if (typeof o === 'object') { if ('$value' in o) return walk(o.$value, path); if ('value' in o && typeof o.value === 'string') return walk(o.value, path); if ('c' in o && 'n' in o) return walk(o.c, [...path, o.n]); for (const [k, v] of Object.entries(o)) walk(v, [...path, k]); }
+      if (typeof o === 'object') { if ('$value' in o) return walk(o.$value, path, d + 1); if ('value' in o && typeof o.value === 'string') return walk(o.value, path, d + 1); if ('c' in o && 'n' in o) return walk(o.c, [...path, o.n], d + 1); for (const [k, v] of Object.entries(o)) walk(v, [...path, k], d + 1); }
     };
     walk(j, []);
   } else {
@@ -4939,7 +4972,8 @@ function pageHTML(p, srcFor, title) {
   syncLabels(p.els); syncConns(p.els);
   const allFonts = [...new Set(p.els.filter(e => e.type === 'text' || e.type === 'table' || e.type === 'conn').map(e => e.font))], fonts = allFonts.filter(f => FONTS.includes(f));
   const ffc = fontFaceCSS(allFonts);
-  const fl = (ffc ? `<style>${ffc}</style>` : '') + (fonts.length ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${fonts.map(f => 'family=' + f.replace(/ /g, '+') + (['Archivo Black', 'Bebas Neue', 'DM Serif Display'].includes(f) ? '' : ':wght@400;700')).join('&')}&display=swap">` : '');
+  const gf = !!document.querySelector('link[href^="https://fonts.googleapis.com"]');
+  const fl = (ffc ? `<style>${ffc}</style>` : '') + (gf && fonts.length ? `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?${fonts.map(f => 'family=' + f.replace(/ /g, '+') + (['Archivo Black', 'Bebas Neue', 'DM Serif Display'].includes(f) ? '' : ':wght@400;700')).join('&')}&display=swap">` : '');
   const bg = p.grad ? cssGrad(p.grad) : (p.tk != null && doc.ds.colors[p.tk] ? `var(--${slug(doc.ds.colors[p.tk].n)})` : p.bg);
   return `<!DOCTYPE html>
 <html lang="en">
@@ -4982,7 +5016,12 @@ function exportHandoff() {
   const enc = new TextEncoder(), files = [], names = {};
   Object.entries(doc.assets).forEach(([id, a], i) => { names[id] = `assets/image-${String(i + 1).padStart(2, '0')}.${assetExt(a)}`; });
   doc.pages.forEach((p, i) => files.push({ name: `page-${String(i + 1).padStart(2, '0')}.html`, data: enc.encode(pageHTML(p, id => names[id] || '', `${doc.name} · page ${i + 1}`)) }));
-  Object.entries(names).forEach(([id, n]) => { if (doc.pages.some(p => p.els.some(e => e.asset === id))) files.push({ name: n, data: dataBytes(doc.assets[id].src) }); });
+  Object.entries(names).forEach(([id, n]) => {
+    if (!doc.pages.some(p => p.els.some(e => e.asset === id))) return;
+    let raw = dataBytes(doc.assets[id].src);
+    if (n.endsWith('.svg')) { try { raw = enc.encode(sanitizeSvgText(new TextDecoder().decode(raw))); } catch (_) { return; } }
+    files.push({ name: n, data: raw });
+  });
   files.push({ name: 'tokens.json', data: enc.encode(JSON.stringify(tokensJSON(), null, 2)) });
   files.push({ name: 'tokens.css', data: enc.encode(tokensCSS()) });
   const spec = { name: doc.name, width: doc.w, height: doc.h, dpi: doc.dpi, pages: doc.pages.map((p, i) => ({ page: i + 1, background: p.grad || p.bg, elements: p.els.filter(e => !e.hidden).map(e => { const o = clone(e); delete o.pts; if (o.asset) o.asset = names[o.asset]; if (o.ts) o.textStyle = o.ts; return o; }) })) };
@@ -5039,7 +5078,7 @@ async function exportPptx() {
       if (el.type === 'text' && !el.curve) {
         const list = el.list && el.list !== 'none', pad = el.hl ? (el.hlp || 0) : 0, ind = list ? E(el.size * 1.2) : 0;
         const al = list ? 'l' : el.align === 'center' ? 'ctr' : el.align === 'right' ? 'r' : 'l', sz = Math.round(clamp(pt(el.size), 1, 4000) * 100);
-        const rpr = `<a:rPr lang="en-US" sz="${sz}" b="${el.bold ? 1 : 0}" i="${el.it ? 1 : 0}"${el.und ? ' u="sng"' : ''}${el.strike ? ' strike="sngStrike"' : ''}${el.up ? ' cap="all"' : ''}${el.ls ? ` spc="${Math.round(pt(el.ls) * 100)}"` : ''} dirty="0">${el.tsw > 0 ? `<a:ln w="${E(el.tsw)}"><a:solidFill>${clr(el.tsc, op)}</a:solidFill></a:ln>` : ''}<a:solidFill>${clr(el.color, op)}</a:solidFill><a:latin typeface="${esc(fontLabel(el.font))}"/><a:cs typeface="${esc(el.font)}"/></a:rPr>`;
+        const rpr = `<a:rPr lang="en-US" sz="${sz}" b="${el.bold ? 1 : 0}" i="${el.it ? 1 : 0}"${el.und ? ' u="sng"' : ''}${el.strike ? ' strike="sngStrike"' : ''}${el.up ? ' cap="all"' : ''}${el.ls ? ` spc="${Math.round(pt(el.ls) * 100)}"` : ''} dirty="0">${el.tsw > 0 ? `<a:ln w="${E(el.tsw)}"><a:solidFill>${clr(el.tsc, op)}</a:solidFill></a:ln>` : ''}<a:solidFill>${clr(el.color, op)}</a:solidFill><a:latin typeface="${esc(fontLabel(el.font))}"/><a:cs typeface="${esc(fontLabel(el.font))}"/></a:rPr>`;
         const ppr = b => `<a:pPr algn="${al}"${list ? ` marL="${ind}" indent="${-ind}"` : ''}><a:lnSpc><a:spcPct val="${Math.round(el.lh / 1.2 * 100000)}"/></a:lnSpc>${b && list ? (el.list === 'bullet' ? '<a:buFont typeface="Arial"/><a:buChar char="•"/>' : '<a:buFont typeface="+mj-lt"/><a:buAutoNum type="arabicPeriod"/>') : '<a:buNone/>'}</a:pPr>`;
         const rr = runsOf(el), rprFor = st => `<a:rPr lang="en-US" sz="${sz}" b="${st.b ? 1 : 0}" i="${st.i ? 1 : 0}"${st.u ? ' u="sng"' : ''}${st.s ? ' strike="sngStrike"' : ''}${el.up ? ' cap="all"' : ''}${el.ls ? ` spc="${Math.round(pt(el.ls) * 100)}"` : ''} dirty="0">${el.tsw > 0 ? `<a:ln w="${E(el.tsw)}"><a:solidFill>${clr(el.tsc, op)}</a:solidFill></a:ln>` : ''}<a:solidFill>${clr(st.c, op)}</a:solidFill><a:latin typeface="${esc(fontLabel(el.font))}"/></a:rPr>`;
         const lineRuns = []; if (rr) { let cur = []; rr.forEach(r => r.t.split('\n').forEach((part, j) => { if (j) { lineRuns.push(cur); cur = []; } if (part) cur.push({ t: part, st: runStyle(el, r) }); })); lineRuns.push(cur); }
@@ -5389,7 +5428,7 @@ async function openVersions() {
   if (op === 'vdel') { await store.vdel(id).catch(() => {}); return openVersions(); }
   if (op === 'restore') {
     const r = await store.vget(id).catch(() => null); if (!r) return;
-    const d = migrate(r.doc);
+    const d = sanDoc(r.doc);
     Object.assign(doc, { pages: d.pages, ds: d.ds, w: d.w, h: d.h, dpi: d.dpi, assets: { ...doc.assets, ...d.assets } });
     cur = 0; sel = []; thumbCache.clear(); fitZoom(); buildTemplates(); buildTextBtns(); render(); commit(); renderInspector(true);
     toast(`Restored “${r.name}”. Undo returns to where you were.`);
@@ -5460,7 +5499,8 @@ function pageSVG0(p) {
   });
   const allFonts = [...new Set(p.els.filter(e => e.type === 'text' || e.type === 'chart' || e.type === 'table' || e.type === 'conn').map(e => e.font))], fonts = allFonts.filter(f => FONTS.includes(f));
   const ffc = fontFaceCSS(allFonts);
-  const css = (ffc ? `<style>${ffc}</style>` : '') + (fonts.length ? `<style>@import url('https://fonts.googleapis.com/css2?${fonts.map(f => 'family=' + f.replace(/ /g, '+') + (['Archivo Black', 'Bebas Neue', 'DM Serif Display'].includes(f) ? '' : ':wght@400;700')).join('&amp;')}&amp;display=swap');</style>` : '');
+  const gf = !!document.querySelector('link[href^="https://fonts.googleapis.com"]');
+  const css = (ffc ? `<style>${ffc}</style>` : '') + (gf && fonts.length ? `<style>@import url('https://fonts.googleapis.com/css2?${fonts.map(f => 'family=' + f.replace(/ /g, '+') + (['Archivo Black', 'Bebas Neue', 'DM Serif Display'].includes(f) ? '' : ':wght@400;700')).join('&amp;')}&amp;display=swap');</style>` : '');
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${doc.w}" height="${doc.h}" viewBox="0 0 ${doc.w} ${doc.h}">${css}<defs>${defs.join('')}</defs>${body.join('\n')}</svg>`;
 }
 async function exportSVG() { await prepare([page()]); saveFile(`${baseName()}${doc.pages.length > 1 ? `-page-${cur + 1}` : ''}.svg`, new Blob([pageSVG(page())], { type: 'image/svg+xml' })); }
@@ -5894,11 +5934,42 @@ vpObs.observe(vp);
 // ---------- uploads ----------
 const fileToURL = f => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(r.result); r.onerror = rej; r.readAsDataURL(f); });
 const loadImage = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+const SVG_BAD_TAGS = new Set(['script', 'foreignobject', 'iframe', 'object', 'embed', 'audio', 'video', 'animate', 'set', 'animatetransform', 'animatemotion', 'handler', 'listener', 'base', 'link', 'meta', 'a']);
+function sanitizeSvgText(txt) {
+  if (/<!DOCTYPE|<!ENTITY/i.test(txt)) throw new Error('Unsafe SVG');
+  const d = new DOMParser().parseFromString(txt, 'image/svg+xml');
+  if (d.getElementsByTagName('parsererror').length || !d.documentElement || d.documentElement.localName.toLowerCase() !== 'svg') throw new Error('Invalid SVG');
+  const clean = (el, depth = 0) => {
+    if (depth > 64) { el.remove(); return; }
+    for (const c of [...el.children]) {
+      const tag = c.localName.toLowerCase();
+      if (SVG_BAD_TAGS.has(tag)) { c.remove(); continue; }
+      if (tag === 'style' && (/@import|javascript:|expression\s*\(|url\s*\(\s*['"]?(?!#)/i.test(c.textContent || ''))) { c.remove(); continue; }
+      for (const a of [...c.attributes]) {
+        const n = a.name.toLowerCase(), ln = a.localName.toLowerCase(), v = a.value;
+        if (n.startsWith('on') || (/^(href|src|action|formaction)$/.test(ln) && !/^#[A-Za-z0-9_-]+$/.test(v.trim()))) { c.removeAttribute(a.name); continue; }
+        if (/url\s*\(\s*['"]?(?!#)/i.test(v) || /javascript:|expression\s*\(/i.test(v)) c.removeAttribute(a.name);
+      }
+      clean(c, depth + 1);
+    }
+  };
+  for (const a of [...d.documentElement.attributes]) {
+    const n = a.name.toLowerCase(), v = a.value;
+    if (n.startsWith('on') || /url\s*\(\s*['"]?(?!#)/i.test(v) || /javascript:/i.test(v)) d.documentElement.removeAttribute(a.name);
+  }
+  clean(d.documentElement, 0);
+  return new XMLSerializer().serializeToString(d.documentElement);
+}
 async function importImage(f) {
-  let src = await fileToURL(f);
+  if (f.size > 25e6) throw new Error('That image is too large (25 MB at most)');
+  let src;
+  if (f.type === 'image/svg+xml' || /\.svg$/i.test(f.name || '')) {
+    const clean = sanitizeSvgText(await f.text());
+    src = await fileToURL(new Blob([clean], { type: 'image/svg+xml' }));
+  } else src = await fileToURL(f);
   const im = await loadImage(src);
   let w = im.naturalWidth || 800, h = im.naturalHeight || 800;
-  if (!/svg|gif/.test(f.type)) {
+  if (!/svg|gif/.test(f.type) && !/\.svg$/i.test(f.name || '')) {
     const k = Math.min(1, 2400 / Math.max(w, h)); w = Math.round(w * k); h = Math.round(h * k);
     const c = document.createElement('canvas'); c.width = w; c.height = h; c.getContext('2d').drawImage(im, 0, 0, w, h);
     src = c.toDataURL(/png|webp/.test(f.type) ? 'image/png' : 'image/jpeg', .9);
@@ -6385,7 +6456,7 @@ function loadDoc(d, stored = false) {
   if (live) leaveLive(false);
   lastAutoVersion = Date.now();
   editing = null; cropping = null; tool = 'select';
-  doc = migrate(d); cur = 0; sel = []; thumbCache.clear(); lookThumbs.id = null; closePop();
+  doc = sanDoc(d); cur = 0; sel = []; thumbCache.clear(); lookThumbs.id = null; closePop();
   for (const id of imgCache.keys()) if (!doc.assets[id]) imgCache.delete(id); // let the last design's pictures go
   unsaved = !stored; savedAssets = assetKeys(); knownRev = stored && store.db ? store.rev(doc.id) : Promise.resolve(null);
   initHistory(); fitZoom(); buildTemplates(); buildTextBtns(); render(); renderAssets(); renderInspector(true);
@@ -6419,29 +6490,12 @@ async function openDesigns() {
 
 // ---------- files: export + project ----------
 const baseName = () => (doc.name.replace(/[^\p{L}\p{N} ._-]+/gu, '').trim() || 'design').slice(0, 80);
-let dlNs = null, dlReady = null;
 async function saveFile(name, blob) {
-  if (dlReady) {
-    await dlReady;
-    if (dlNs) {
-      try { await dlNs.save({ filename: name, data: blob }); toast('Saved ' + name); return; }
-      catch (err) { if (err && err.code === 'declined') return toast('Download cancelled'); if (err && err.code === 'rate_limited') return toast('Another download is waiting. Try again in a moment.'); }
-    }
-    return showFallback(name, blob);
-  }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob); a.download = name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
   toast('Saved ' + name);
-}
-async function showFallback(name, blob) {
-  let body;
-  if (blob.type.startsWith('image/')) body = `<p>Downloads are blocked in this view. Right-click (or long-press) the image and choose Save image.</p><img class="prev" alt="Export preview" src="${URL.createObjectURL(blob)}">`;
-  else if (blob.type === 'application/json') body = `<p>Downloads are blocked in this view. Copy the project below and save it as <b>${esc(name)}</b>.</p><textarea readonly style="width:100%;height:200px">${esc(await blob.text())}</textarea>`;
-  else body = '<p>Downloads are blocked in this view. Open Draftboard from its own index.html file to export this format.</p>';
-  const { v } = await modal('Export', body, blob.type === 'application/json' ? [{ label: 'Copy', v: 'copy', primary: true }, { label: 'Close', v: 'x' }] : [{ label: 'Close', v: 'x' }]);
-  if (v === 'copy') { try { await navigator.clipboard.writeText(await blob.text()); toast('Copied'); } catch (_) { toast('Copy was blocked'); } }
 }
 const toBlob = (c, type, q) => new Promise(res => c.toBlob(b => res(b), type, q));
 function safeScale(k) { return Math.min(k, Math.sqrt(16e6 / (doc.w * doc.h))); }
@@ -7015,7 +7069,14 @@ async function useTemplate(id) {
   if (!t) return toast("That template couldn't be read");
   if (doc.pages.length >= 500) return toast('A design can have up to 500 pages');
   const k = Math.min(doc.w / t.w, doc.h / t.h), ox = (doc.w - t.w * k) / 2, oy = (doc.h - t.h * k) / 2, amap = {};
-  for (const [aid, a] of Object.entries(t.assets)) { const same = isFontAsset(a) && customFonts().find(([, b]) => b.src === a.src); if (same) { amap[aid] = same[0]; continue; } const nid = uid(); doc.assets[nid] = a; amap[aid] = nid; }
+  for (const [aid, a] of Object.entries(t.assets)) {
+    if (isFontAsset(a)) {
+      const same = customFonts().find(([, b]) => b.src === a.src);
+      if (same) { amap[aid] = same[0]; continue; }
+      if (customFonts().length >= 20) continue;
+    }
+    const nid = uid(); doc.assets[nid] = a; amap[aid] = nid;
+  }
   const fmap = f => typeof f === 'string' && f.startsWith('custom:') ? (amap[f.slice(7)] ? 'custom:' + amap[f.slice(7)] : DEF.text.font) : f;
   const els2 = scaleEls(remapGroups(t.page.els.map(e => ({ ...clone(e), _o: e.id, id: uid(), asset: e.asset ? amap[e.asset] || null : e.asset, ...('font' in e ? { font: fmap(e.font) } : {}) }))), k, ox, oy);
   doc.pages.splice(cur + 1, 0, { ...sPageProps(t.page), id: uid(), comments: [], els: els2 });
@@ -7071,7 +7132,7 @@ async function brandAction(a, i) {
     await loadBrand();
   } catch (e) { toast(brandErr(e, 'update the brand kit')); }
 }
-const brandErr = (e, what) => e.status === 403 ? 'Only the server admins can change the team brand kit' : e.code === 'invalid_argument' ? 'Only editors of this design app can change the team brand kit' : `Couldn't ${what}: ${e.message || 'error'}`;
+const brandErr = (e, what) => e.status === 403 ? 'Only the server admins can change the team brand kit' : `Couldn't ${what}: ${e.message || 'error'}`;
 async function addLogo(file) {
   try {
     const id = await importImage(file), a = doc.assets[id]; delete doc.assets[id];
@@ -7093,7 +7154,7 @@ async function restoreTeamVersion(vid, label) {
 
 // ---------- who can open a shared design (team server) ----------
 async function openAccess() {
-  if (!live || backend.kind !== 'server') return toast('Access settings are for shared designs on the team server.');
+  if (!live || !backend) return toast('Access settings are for shared designs on the team server.');
   let a; try { a = await backend.access.get(live.did); } catch (e) { return toast(`Couldn't load access settings: ${e.message}`); }
   if (!a.perms) return toast('Per-design access needs a token for each person (DRAFTBOARD_TOKENS) or single sign-on on the server.');
   const roleSel = (name, val, dis) => `<select name="${name}" ${dis ? 'disabled' : ''}><option value="editor" ${val === 'editor' ? 'selected' : ''}>Can edit</option><option value="viewer" ${val === 'viewer' ? 'selected' : ''}>Can view</option><option value="remove">Remove</option></select>`;
@@ -7144,6 +7205,7 @@ async function readZip(buf) {
       const f = files.get(n); if (!f) return null;
       if (f.off + 30 > b.length || v.getUint32(f.off, true) !== 0x04034b50) throw new Error('Not a valid file');
       const start = f.off + 30 + v.getUint16(f.off + 26, true) + v.getUint16(f.off + 28, true), raw = b.subarray(start, start + f.csize);
+      if (f.method === 0 && f.csize > IMPORT_LIMITS.entry) throw new Error('A file inside is too large to import');
       const out = f.method === 0 ? raw.slice() : f.method === 8 ? await inflateRaw(raw, IMPORT_LIMITS.entry) : null;
       if (!out) throw new Error('This file uses an unsupported compression');
       if ((total += out.length) > IMPORT_LIMITS.total) throw new Error('This file is too large to import');
@@ -7198,7 +7260,7 @@ function blocksFromMarkdown(md) {
     if ((m = /^\s*[-*+]\s+(.*)$/.exec(l))) { out.push({ k: 'bullet', t: inline(m[1].replace(/^\[[ xX]\]\s*/, '')) }); continue; }
     if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(l))) { out.push({ k: 'number', t: inline(m[1]) }); continue; }
     if ((m = /^>\s?(.*)$/.exec(l))) { out.push({ k: 'quote', t: inline(m[1]) }); continue; }
-    if (/^\s*([-*_])\s*\1\s*\1[\s\1]*$/.test(l) || !l.trim()) { out.push({ k: 'gap' }); continue; }
+    if (/^\s*([-*_])(?:\s*\1){2,}\s*$/.test(l) || !l.trim()) { out.push({ k: 'gap' }); continue; }
     out.push({ k: 'body', t: inline(l.trim()) });
   }
   return out;
@@ -7220,7 +7282,8 @@ function blocksFromHTML(html) {
   // DOMParser builds an inert document: its scripts never run and nothing it names is fetched. Only text is read from it.
   const d = new DOMParser().parseFromString(html, 'text/html'), out = [];
   const txt = n => (n.textContent || '').replace(/\s+/g, ' ').trim();
-  const walk = n => {
+  const walk = (n, d = 0) => {
+    if (d > 48) return;
     for (const c of n.children) {
       const t = c.tagName.toLowerCase();
       if (['script', 'style', 'noscript', 'template', 'nav', 'footer', 'head', 'svg', 'iframe', 'form'].includes(t)) continue;
@@ -7232,7 +7295,7 @@ function blocksFromHTML(html) {
       else if (t === 'blockquote') out.push({ k: 'quote', t: txt(c) });
       else if (t === 'pre') out.push({ k: 'code', t: (c.textContent || '').trim() });
       else if (t === 'table') out.push({ k: 'table', cells: [...c.querySelectorAll('tr')].map(r => [...r.children].map(txt)) });
-      else walk(c);
+      else walk(c, d + 1);
     }
   };
   walk(d.body || d.documentElement);
@@ -7320,15 +7383,16 @@ async function pagesFromPptx(z, cache) {
     const sd = xmlDoc(t), srels = await relsOf(z, path), pg = { id: uid(), bg: '#ffffff', grad: null, tk: null, comments: [], els: [] };
     const bgc = desc(desc(sd, 'bg')[0] || sd.createElement('x'), 'srgbClr')[0]; if (bgc) pg.bg = '#' + (attr(bgc, 'val') || 'ffffff').toLowerCase();
     if (!isHex(pg.bg)) pg.bg = '#ffffff';
-    const walk = (node, tf) => {
+    const walk = (node, tf, d = 0) => {
+      if (d > 48) return;
       for (const n of node.children) {
         if (count >= IMPORT_LIMITS.els) return;
         const xf = desc(n, 'xfrm')[0], off = xf && kids(xf, 'off')[0], ext = xf && kids(xf, 'ext')[0];
         const box = off && ext ? { x: tf.x + (+attr(off, 'x')) * tf.sx, y: tf.y + (+attr(off, 'y')) * tf.sy, w: (+attr(ext, 'cx')) * tf.sx, h: (+attr(ext, 'cy')) * tf.sy } : null;
         if (n.localName === 'grpSp') {
           const gx = desc(n, 'grpSpPr')[0], g = gx && desc(gx, 'xfrm')[0], co = g && kids(g, 'chOff')[0], ce = g && kids(g, 'chExt')[0];
-          if (box && co && ce) { const sx = box.w / (+attr(ce, 'cx') || 1), sy = box.h / (+attr(ce, 'cy') || 1); walk(n, { x: box.x - (+attr(co, 'x')) * sx, y: box.y - (+attr(co, 'y')) * sy, sx, sy }); }
-          else walk(n, tf);
+          if (box && co && ce) { const sx = box.w / (+attr(ce, 'cx') || 1), sy = box.h / (+attr(ce, 'cy') || 1); walk(n, { x: box.x - (+attr(co, 'x')) * sx, y: box.y - (+attr(co, 'y')) * sy, sx, sy }, d + 1); }
+          else walk(n, tf, d + 1);
           continue;
         }
         const ph = desc(n, 'ph')[0], phType = attr(ph, 'type') || '';
@@ -7402,10 +7466,16 @@ function designMarkdown() {
   const mdTable = rows => rows.length ? [`| ${rows[0].map(cell).join(' | ')} |`, `| ${rows[0].map(() => '---').join(' | ')} |`, ...rows.slice(1).map(r => `| ${r.map(cell).join(' | ')} |`), ''] : [];
   doc.pages.forEach((p, i) => {
     if (doc.pages.length > 1) out.push(`## Page ${i + 1}`, '');
-    const items = p.els.filter(e => !e.hidden).slice().sort((a, b) => Math.abs(a.y - b.y) > Math.min(a.h, b.h) / 2 ? a.y - b.y : a.x - b.x);
+    const items = p.els.filter(e => {
+      if (e.hidden || (e.op ?? 1) < .05) return false;
+      const b = aabb(e);
+      if (b.r <= 0 || b.b <= 0 || b.l >= doc.w || b.t >= doc.h) return false;
+      if (e.type === 'text' && e.size * 72 / (doc.dpi || 96) < 4) return false;
+      return true;
+    }).slice().sort((a, b) => Math.abs(a.y - b.y) > Math.min(a.h, b.h) / 2 ? a.y - b.y : a.x - b.x);
     const sizes = items.filter(e => e.type === 'text').map(e => e.size), big = Math.max(...sizes, 0);
     for (const e of items) {
-      const t = linkTarget(e), wrap = s => t && t.url ? `[${s}](${t.url})` : s;
+      const t = linkTarget(e), safeUrl = t && t.url ? `<${t.url.replace(/[<>\\\s]/g, encodeURIComponent)}>` : '', wrap = s => safeUrl ? `[${s}](${safeUrl})` : s;
       if (e.type === 'text') {
         const s = runsMarkdown(e);
         if (e.ts === 'title' || (e.size === big && e.size > 1.6 * Math.min(...sizes))) out.push(`### ${wrap(s.replace(/\n/g, ' '))}`, '');
@@ -7566,7 +7636,7 @@ async function boot() {
   doc = sampleDoc();
   let saved = null;
   try { await store.open(); const id = await store.getCur(); if (id) saved = await store.get(id); } catch (_) { store.db = null; }
-  try { if (saved) { doc = migrate(saved.doc); savedAssets = assetKeys(); knownRev = store.rev(doc.id); } } catch (_) { doc = sampleDoc(); }
+  try { if (saved) { doc = sanDoc(saved.doc); savedAssets = assetKeys(); knownRev = store.rev(doc.id); } } catch (_) { doc = sampleDoc(); }
   syncPen(); initHistory(); fitZoom(); buildTemplates(); buildTextBtns(); render(); renderAssets(); renderInspector(true);
   loadImgs(doc.pages).then(() => render());
   Promise.all(FONTS.flatMap(f => [400, 700].map(w => document.fonts?.load(`${w} 40px "${f}"`).catch(() => {})))).then(() => { thumbCache.clear(); render(); buildTemplates(); });

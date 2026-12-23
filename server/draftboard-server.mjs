@@ -53,13 +53,16 @@ const log = (...a) => console.log(new Date().toISOString(), ...a);
 // DRAFTBOARD_INSECURE_NO_AUTH=1              nobody signs in (only on 127.0.0.1, for trying it out alone).
 const sha = s => crypto.createHash('sha256').update(String(s)).digest();
 const tokens = [];
+if (env.DRAFTBOARD_TOKEN && env.DRAFTBOARD_TOKENS) fail('use either DRAFTBOARD_TOKENS or DRAFTBOARD_TOKEN, not both');
 for (const part of (env.DRAFTBOARD_TOKENS || '').split(',').map(s => s.trim()).filter(Boolean)) {
   const i = part.indexOf(':'); if (i < 1) fail('DRAFTBOARD_TOKENS entries look like name:token');
-  if (part.slice(0, i).trim().length > LIMITS.name) fail(`names in DRAFTBOARD_TOKENS can be up to ${LIMITS.name} characters`);
-  tokens.push({ user: part.slice(0, i).trim(), h: sha(part.slice(i + 1).trim()), len: part.length - i - 1 });
+  const name = part.slice(0, i).trim(), tok = part.slice(i + 1).trim();
+  if (name.length > LIMITS.name) fail(`names in DRAFTBOARD_TOKENS can be up to ${LIMITS.name} characters`);
+  tokens.push({ user: name, h: sha(tok), len: tok.length });
 }
-if (env.DRAFTBOARD_TOKEN) tokens.push({ user: '', h: sha(env.DRAFTBOARD_TOKEN), len: env.DRAFTBOARD_TOKEN.length });
+if (env.DRAFTBOARD_TOKEN) { const tok = env.DRAFTBOARD_TOKEN.trim(); tokens.push({ user: '', h: sha(tok), len: tok.length }); }
 const USER_HEADER = (env.DRAFTBOARD_USER_HEADER || '').toLowerCase();
+const TRUST_PROXY = env.DRAFTBOARD_TRUST_PROXY === '1';
 // Admins can manage every shared design, change the team brand kit and delete any template.
 const ADMINS = new Set((env.DRAFTBOARD_ADMINS || '').split(',').map(s => s.trim()).filter(Boolean));
 const LOOPBACK = ['127.0.0.1', '::1', 'localhost'].includes(HOST);
@@ -67,6 +70,7 @@ const INSECURE = env.DRAFTBOARD_INSECURE_NO_AUTH === '1';
 function fail(m) { console.error('draftboard-server: ' + m); process.exit(1); }
 if (tokens.some(t => t.len < 24)) fail('every token must be at least 24 characters. Make one with: node -e "console.log(crypto.randomBytes(24).toString(\'base64url\'))"');
 if (USER_HEADER && !LOOPBACK) fail('DRAFTBOARD_USER_HEADER is only safe when the server listens on 127.0.0.1 behind your proxy. Set HOST=127.0.0.1.');
+if (TRUST_PROXY && !LOOPBACK) fail('DRAFTBOARD_TRUST_PROXY is only safe when the server listens on 127.0.0.1 behind your proxy. Set HOST=127.0.0.1.');
 if (!tokens.length && !USER_HEADER && !(INSECURE && LOOPBACK)) fail('set DRAFTBOARD_TOKENS, DRAFTBOARD_TOKEN or DRAFTBOARD_USER_HEADER. Refusing to share designs with anyone who can reach this port.');
 // Host names this server answers to. Stops DNS rebinding from reaching a server on 127.0.0.1.
 const HOSTS = new Set((env.DRAFTBOARD_HOSTS || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean));
@@ -88,10 +92,10 @@ fs.mkdirSync(path.dirname(DATA), { recursive: true, mode: 0o700 });
 const db = new DatabaseSync(DATA);
 try { fs.chmodSync(DATA, 0o600); } catch (_) {}
 db.exec(`
-  PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;
+  PRAGMA auto_vacuum = INCREMENTAL; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA secure_delete = ON;
   CREATE TABLE IF NOT EXISTS designs (id TEXT PRIMARY KEY, name TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL, created_by TEXT NOT NULL DEFAULT '', thumb TEXT NOT NULL DEFAULT '', seq INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL DEFAULT 0, deleted INTEGER NOT NULL DEFAULT 0, deleted_by TEXT NOT NULL DEFAULT '');
   CREATE TABLE IF NOT EXISTS keys (design TEXT NOT NULL REFERENCES designs(id) ON DELETE CASCADE, k TEXT NOT NULL, v TEXT NOT NULL, seq INTEGER NOT NULL, PRIMARY KEY (design, k)) WITHOUT ROWID;
-  CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, type TEXT NOT NULL, size INTEGER NOT NULL, bytes BLOB NOT NULL, created INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS assets (id TEXT PRIMARY KEY, type TEXT NOT NULL, size INTEGER NOT NULL, bytes BLOB NOT NULL, created INTEGER NOT NULL, uploaded_by TEXT NOT NULL DEFAULT '');
   CREATE TABLE IF NOT EXISTS members (design TEXT NOT NULL REFERENCES designs(id) ON DELETE CASCADE, user TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY (design, user)) WITHOUT ROWID;
   CREATE TABLE IF NOT EXISTS snapshots (id TEXT PRIMARY KEY, design TEXT NOT NULL REFERENCES designs(id) ON DELETE CASCADE, created INTEGER NOT NULL, by TEXT NOT NULL DEFAULT '', label TEXT NOT NULL DEFAULT '', auto INTEGER NOT NULL DEFAULT 0, bytes INTEGER NOT NULL, data TEXT NOT NULL);
   CREATE INDEX IF NOT EXISTS snapshots_design ON snapshots (design, created);
@@ -101,6 +105,7 @@ db.exec(`
 for (const [col, def] of [['bytes', 'INTEGER NOT NULL DEFAULT 0'], ['deleted', 'INTEGER NOT NULL DEFAULT 0'], ['deleted_by', "TEXT NOT NULL DEFAULT ''"], ['general', "TEXT NOT NULL DEFAULT 'edit'"]]) {
   if (!db.prepare('PRAGMA table_info(designs)').all().some(c => c.name === col)) db.exec(`ALTER TABLE designs ADD COLUMN ${col} ${def}`);
 }
+if (!db.prepare('PRAGMA table_info(assets)').all().some(c => c.name === 'uploaded_by')) db.exec("ALTER TABLE assets ADD COLUMN uploaded_by TEXT NOT NULL DEFAULT ''");
 // Sizes are counted in bytes as stored. Databases from before this counted characters, so count theirs again once.
 if (db.prepare('PRAGMA user_version').get().user_version < 1) {
   db.exec(`UPDATE designs SET bytes = (SELECT COALESCE(SUM(LENGTH(CAST(v AS BLOB))), 0) FROM keys WHERE design = designs.id);
@@ -131,12 +136,13 @@ const q = {
   tplDel: db.prepare('DELETE FROM templates WHERE id = ?'),
   brandGet: db.prepare('SELECT data, updated, by FROM brand WHERE id = 1'),
   brandPut: db.prepare('INSERT INTO brand (id, data, updated, by) VALUES (1, ?, ?, ?) ON CONFLICT (id) DO UPDATE SET data = excluded.data, updated = excluded.updated, by = excluded.by'),
-  trash: db.prepare('SELECT id, name, updated, deleted, deleted_by FROM designs WHERE deleted > 0 ORDER BY deleted DESC'),
+  trash: db.prepare('SELECT id, name, updated, deleted, deleted_by, created_by, general FROM designs WHERE deleted > 0 ORDER BY deleted DESC'),
   softDelete: db.prepare('UPDATE designs SET deleted = ?, deleted_by = ? WHERE id = ?'),
+  hardDelete: db.prepare('DELETE FROM designs WHERE id = ? AND deleted > 0'),
   restore: db.prepare('UPDATE designs SET deleted = 0, deleted_by = \'\' WHERE id = ?'),
   purge: db.prepare('DELETE FROM designs WHERE deleted > 0 AND deleted < ?'),
   bytes: db.prepare('UPDATE designs SET bytes = bytes + ? WHERE id = ?'),
-  totalBytes: db.prepare('SELECT (SELECT COALESCE(SUM(bytes), 0) FROM designs) + (SELECT COALESCE(SUM(size), 0) FROM assets) + (SELECT COALESCE(SUM(bytes), 0) FROM snapshots) + (SELECT COALESCE(SUM(bytes), 0) FROM templates) AS n'),
+  totalBytes: db.prepare('SELECT (SELECT COALESCE(SUM(bytes), 0) FROM designs) + (SELECT COALESCE(SUM(size), 0) FROM assets) + (SELECT COALESCE(SUM(bytes), 0) FROM snapshots) + (SELECT COALESCE(SUM(bytes), 0) FROM templates) + (SELECT COALESCE(SUM(LENGTH(CAST(data AS BLOB))), 0) FROM brand) AS n'),
   designBytes: db.prepare('SELECT bytes FROM designs WHERE id = ?'),
   count: db.prepare('SELECT COUNT(*) AS n FROM designs'),
   design: db.prepare('SELECT id, seq, deleted, created_by, general FROM designs WHERE id = ?'),
@@ -149,12 +155,16 @@ const q = {
   key: db.prepare('SELECT v FROM keys WHERE design = ? AND k = ?'),
   putKey: db.prepare('INSERT INTO keys (design, k, v, seq) VALUES (?, ?, ?, ?) ON CONFLICT (design, k) DO UPDATE SET v = excluded.v, seq = excluded.seq'),
   delKey: db.prepare('DELETE FROM keys WHERE design = ? AND k = ?'),
-  asset: db.prepare('SELECT type, bytes FROM assets WHERE id = ?'),
+  asset: db.prepare('SELECT type, bytes, uploaded_by FROM assets WHERE id = ?'),
   hasAsset: db.prepare('SELECT 1 FROM assets WHERE id = ?'),
-  putAsset: db.prepare('INSERT OR IGNORE INTO assets (id, type, size, bytes, created) VALUES (?, ?, ?, ?, ?)'),
+  putAsset: db.prepare('INSERT OR IGNORE INTO assets (id, type, size, bytes, created, uploaded_by) VALUES (?, ?, ?, ?, ?, ?)'),
   touchAsset: db.prepare('UPDATE assets SET created = ?1 WHERE id = ?2 AND created < ?1 - 1200000'),
   assetIds: db.prepare('SELECT id FROM assets WHERE created < ?'),
   delAsset: db.prepare('DELETE FROM assets WHERE id = ?'),
+  assetDesigns: db.prepare(`SELECT DISTINCT d.id, d.deleted, d.created_by, d.general FROM keys k JOIN designs d ON d.id = k.design WHERE k.k LIKE 'a:%' AND json_extract(k.v, '$.blob') = ?`),
+  assetSnaps: db.prepare('SELECT DISTINCT d.id, d.deleted, d.created_by, d.general FROM snapshots s JOIN designs d ON d.id = s.design WHERE instr(s.data, ?) > 0'),
+  assetInTpl: db.prepare('SELECT 1 FROM templates WHERE instr(data, ?) > 0 LIMIT 1'),
+  assetInBrand: db.prepare('SELECT 1 FROM brand WHERE instr(data, ?) > 0 LIMIT 1'),
   liveRefs: db.prepare(`SELECT json_extract(v, '$.blob') AS b FROM keys WHERE k LIKE 'a:%'`),
   snapData: db.prepare('SELECT data FROM snapshots'), tplData: db.prepare('SELECT data FROM templates'), brandData: db.prepare('SELECT data FROM brand'),
 };
@@ -227,11 +237,23 @@ setInterval(() => { for (const r of rooms.values()) for (const c of r.clients.va
 const buckets = new Map();
 function allow(key, rate, burst, cost = 1) {
   const now = Date.now(); let b = buckets.get(key);
-  if (!b) buckets.set(key, b = { t: now, n: burst });
+  if (!b) {
+    if (buckets.size >= 50000) buckets.delete(buckets.keys().next().value);
+    buckets.set(key, b = { t: now, n: burst });
+  }
   b.n = Math.min(burst, b.n + (now - b.t) / 1000 * rate); b.t = now;
   if (b.n < cost) return false; b.n -= cost; return true;
 }
-const cleanup = () => { try { q.purge.run(Date.now() - LIMITS.trashDays * 864e5); q.snapPurge.run(Date.now() - LIMITS.historyDays * 864e5); gcAssets(); } catch (e) { log('cleanup failed', e.message); } };
+function clientIp(req) {
+  if (TRUST_PROXY) {
+    const real = req.headers['x-real-ip'];
+    if (typeof real === 'string' && real.trim()) return real.trim().slice(0, 64);
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string') { const last = xff.split(',').map(s => s.trim()).filter(Boolean).pop(); if (last) return last.slice(0, 64); }
+  }
+  return req.socket.remoteAddress || '';
+}
+const cleanup = () => { try { q.purge.run(Date.now() - LIMITS.trashDays * 864e5); q.snapPurge.run(Date.now() - LIMITS.historyDays * 864e5); gcAssets(); db.exec('PRAGMA incremental_vacuum(200)'); } catch (e) { log('cleanup failed', e.message); } };
 setTimeout(cleanup, 10000).unref();
 setInterval(cleanup, 3600000).unref();
 setInterval(() => { const old = Date.now() - 600000; for (const [k, b] of buckets) if (b.t < old) buckets.delete(k); }, 60000).unref();
@@ -302,6 +324,14 @@ function roleOf(d, user) {
   return d.general === 'edit' ? 'editor' : d.general === 'view' ? 'viewer' : null;
 }
 const need = (role, min) => { if (!role) throw new HttpError(404, 'Not found'); if (RANK[role] < RANK[min]) throw new HttpError(403, min === 'owner' ? 'Only the owner or a server admin can do that' : 'You can view this design but not change it'); };
+function canReadAsset(id, uploadedBy, user) {
+  if (!PERMS() || ADMINS.has(user) || (user && uploadedBy === user)) return true;
+  const needle = `"blob":"${id}"`;
+  if (q.assetInBrand.get(needle) || q.assetInTpl.get(needle)) return true;
+  for (const d of q.assetDesigns.iterate(id)) if (!d.deleted && roleOf(d, user)) return true;
+  for (const d of q.assetSnaps.iterate(needle)) if (!d.deleted && roleOf(d, user)) return true;
+  return false;
+}
 function snapshot(id, user, label, auto) {
   const keys = {}; for (const r of q.keys.iterate(id)) keys[r.k] = JSON.parse(r.v);
   const data = JSON.stringify(keys), size = Buffer.byteLength(data);
@@ -338,7 +368,7 @@ async function handle(req, res) {
   }
   if (!p.startsWith('/api/')) throw new HttpError(404, 'Not found');
 
-  const ip = req.socket.remoteAddress || '';
+  const ip = clientIp(req);
   const who = whoIs(req);
   if (!who) { if (!allow('auth:' + ip, 0.2, 10)) throw new HttpError(429, 'Too many sign-in attempts'); throw new HttpError(401, 'Sign in needed'); }
   const rk = who.user ? 'u:' + who.user : 'ip:' + ip;
@@ -346,34 +376,39 @@ async function handle(req, res) {
   // Browsers can't add this header to a cross-site request without asking first, and we never say yes.
   if (m !== 'GET' && req.headers['x-draftboard'] !== '1') throw new HttpError(403, 'Missing request header');
   const origin = req.headers.origin;
-  if (origin && m !== 'GET') { let ok = false; try { ok = new URL(origin).host === req.headers.host; } catch (_) {} if (!ok) throw new HttpError(403, 'Cross-site request'); }
+  if (origin && m !== 'GET') { let ok = false; try { ok = new URL(origin).host === String(req.headers.host || '').toLowerCase(); } catch (_) {} if (!ok) throw new HttpError(403, 'Cross-site request'); }
   const user = who.user;
 
   if (m === 'GET' && p === '/api/health') return send(res, 200, { app: 'draftboard', user, perms: PERMS(), admin: ADMINS.has(user) || !PERMS() });
 
   if (p === '/api/designs') {
-    if (m === 'GET' && url.searchParams.get('trash') === '1') { q.purge.run(Date.now() - LIMITS.trashDays * 864e5); return send(res, 200, { designs: q.trash.all().filter(r => roleOf(q.design.get(r.id), user) === 'owner').map(r => ({ id: r.id, name: r.name, updated: r.updated, deleted: r.deleted, deletedBy: r.deleted_by })) }); }
+    if (m === 'GET' && url.searchParams.get('trash') === '1') { q.purge.run(Date.now() - LIMITS.trashDays * 864e5); return send(res, 200, { designs: q.trash.all().filter(r => roleOf(r, user) === 'owner').map(r => ({ id: r.id, name: r.name, updated: r.updated, deleted: r.deleted, deletedBy: r.deleted_by })) }); }
     if (m === 'GET') {
+      const offset = Math.max(0, Math.min(LIMITS.designs, parseInt(url.searchParams.get('offset') || '0', 10) || 0));
+      const limit = Math.max(1, Math.min(200, parseInt(url.searchParams.get('limit') || '200', 10) || 200));
       const mine = new Map(q.myRoles.all(user).map(r => [r.design, r.role])), out = [];
+      let seen = 0, hasMore = false;
       for (const r of q.list.iterate()) {
         const role = !PERMS() || ADMINS.has(user) || r.created_by === user ? 'owner' : mine.get(r.id) || (r.general === 'edit' ? 'editor' : r.general === 'view' ? 'viewer' : null);
-        if (role) out.push({ id: r.id, name: r.name, updated: r.updated, thumb: r.thumb, role, owner: r.created_by });
-        if (out.length >= 200) break;
+        if (!role) continue;
+        if (seen++ < offset) continue;
+        if (out.length >= limit) { hasMore = true; break; }
+        out.push({ id: r.id, name: r.name, updated: r.updated, thumb: r.thumb, role, owner: r.created_by });
       }
-      return send(res, 200, { designs: out });
+      return send(res, 200, { designs: out, hasMore });
     }
     if (m === 'POST') {
       if (!allow('c:' + rk, .2, 20)) throw new HttpError(429, 'Slow down');
       const b = await json(req, LIMITS.createBody);
       if (q.count.get().n >= LIMITS.designs) throw new HttpError(507, 'The server has reached its design limit');
-      if (q.totalBytes.get().n >= LIMITS.storage) throw new HttpError(507, 'Storage is full');
       const keys = isObj(b.keys) ? Object.entries(b.keys) : [];
       if (!keys.length || keys.length > LIMITS.keysPerDesign) throw new HttpError(400, 'Bad design');
-      for (const [k, v] of keys) if (!KEY.test(k) || !checkValue(k, v) || v === null || JSON.stringify(v).length > LIMITS.value) throw new HttpError(400, `Bad part: ${k.slice(0, 50)}`);
+      for (const [k, v] of keys) if (!KEY.test(k) || !checkValue(k, v) || v === null || jsonLen(v) > LIMITS.value) throw new HttpError(400, `Bad part: ${k.slice(0, 50)}`);
       if (!keys.some(([k]) => k === 'meta')) throw new HttpError(400, 'Bad design');
       const id = newId(), now = Date.now(), name = text(b.keys.meta.name, 120) || 'Untitled design';
       let total = 0; for (const [, v] of keys) total += jsonLen(v);
       if (total > LIMITS.design) throw new HttpError(413, 'This design is too large to share');
+      if (q.totalBytes.get().n + total > LIMITS.storage) throw new HttpError(507, 'Storage is full');
       tx(() => { q.insertDesign.run(id, name, now, now, user); let s = 0; for (const [k, v] of keys) q.putKey.run(id, k, JSON.stringify(v), ++s); q.touch.run(now, s, id); q.bytes.run(total, id); });
       log(`${user || 'someone'} shared design ${id}`);
       return send(res, 201, { id });
@@ -401,10 +436,13 @@ async function handle(req, res) {
     const d = q.design.get(id); if (!d) throw new HttpError(404, 'Not found');
     const role = roleOf(d, user);
     if (sub === '/restore' && m === 'POST') { need(role, 'owner'); q.restore.run(id); log(`${user || 'someone'} restored design ${id}`); return send(res, 200, { ok: true }); }
+    if (sub === '' && m === 'DELETE' && d.deleted && url.searchParams.get('permanent') === '1') {
+      need(role, 'owner'); q.hardDelete.run(id); log(`${user || 'someone'} permanently deleted design ${id}`); return send(res, 200, { ok: true });
+    }
     if (d.deleted) { if (!role) throw new HttpError(404, 'Not found'); throw new HttpError(410, 'This design was deleted. Restore it from Shared designs › Recently deleted.'); }
     need(role, 'viewer');
     if (sub === '/access') {
-      if (m === 'GET') return send(res, 200, { perms: PERMS(), owner: d.created_by, general: d.general, members: q.members.all(id), canManage: role === 'owner', admins: [...ADMINS], users: tokens.map(t => t.user).filter(Boolean) });
+      if (m === 'GET') return send(res, 200, { perms: PERMS(), owner: d.created_by, general: d.general, members: q.members.all(id), canManage: role === 'owner', admins: role === 'owner' ? [...ADMINS] : [], users: role === 'owner' ? tokens.map(t => t.user).filter(Boolean) : [] });
       if (m === 'PUT') {
         need(role, 'owner'); if (!PERMS()) throw new HttpError(400, 'Per-design access needs named users');
         const b = await json(req, 20000);
@@ -441,7 +479,7 @@ async function handle(req, res) {
       const b = await json(req, LIMITS.writeBody);
       if (typeof b.client !== 'string' || !CLIENT.test(b.client) || !Array.isArray(b.writes) || !b.writes.length || b.writes.length > 5000) throw new HttpError(400, 'Bad write');
       for (const w of b.writes) {
-        if (!isObj(w) || typeof w.k !== 'string' || !KEY.test(w.k) || !checkValue(w.k, w.v) || (w.v && JSON.stringify(w.v).length > LIMITS.value)) throw new HttpError(400, `Bad part: ${text(w && w.k, 50, 'unnamed')}`);
+        if (!isObj(w) || typeof w.k !== 'string' || !KEY.test(w.k) || !checkValue(w.k, w.v) || (w.v && jsonLen(w.v) > LIMITS.value)) throw new HttpError(400, `Bad part: ${text(w && w.k, 50, 'unnamed')}`);
       }
       const now = Date.now(), out = [];
       const grow = b.writes.reduce((n, w) => n + (w.v ? jsonLen(w.v) : 0), 0);
@@ -456,7 +494,7 @@ async function handle(req, res) {
           if (v && w.patch === true && old) v = { ...JSON.parse(old.v), ...v };
           seq++;
           const str = v === null ? '' : JSON.stringify(v);
-          if (str.length > LIMITS.value) throw new HttpError(413, 'One part of this design is too large'); // small changes can add up
+          if (Buffer.byteLength(str) > LIMITS.value) throw new HttpError(413, 'One part of this design is too large'); // small changes can add up
           delta += Buffer.byteLength(str) - (old ? Buffer.byteLength(old.v) : 0);
           if (v === null) { if (old) count--; q.delKey.run(id, w.k); }
           else { if (!old && ++count > LIMITS.keysPerDesign) throw new HttpError(507, 'This design has too many parts'); q.putKey.run(id, w.k, str, seq); }
@@ -542,7 +580,7 @@ async function handle(req, res) {
       const b = await json(req, 200000);
       if (!isObj(b.ds) || !depthOk(b.ds) || !Array.isArray(b.logos) || b.logos.length > 24) throw new HttpError(400, 'Bad brand kit');
       const logos = b.logos.map(l => { if (!isObj(l) || !checkValue('a:x', { blob: l.blob })) throw new HttpError(400, 'Bad logo'); const dim = v => typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.min(20000, v) : 1; return { blob: l.blob, w: dim(l.w), h: dim(l.h), name: text(l.name, 60) || 'Logo' }; });
-      const data = JSON.stringify({ ds: b.ds, logos }); if (data.length > 150000) throw new HttpError(413, 'Brand kit too large');
+      const data = JSON.stringify({ ds: b.ds, logos }); if (Buffer.byteLength(data) > 150000) throw new HttpError(413, 'Brand kit too large');
       q.brandPut.run(data, Date.now(), user); log(`${user || 'someone'} updated the team brand kit`);
       return send(res, 200, { ok: true });
     }
@@ -556,12 +594,12 @@ async function handle(req, res) {
     const id = crypto.createHash('sha256').update(buf).digest('hex');
     if (!q.hasAsset.get(id)) {
       if (q.totalBytes.get().n + buf.length > LIMITS.storage) throw new HttpError(507, 'Storage is full');
-      q.putAsset.run(id, type, buf.length, buf, Date.now());
+      q.putAsset.run(id, type, buf.length, buf, Date.now(), user);
     } else q.touchAsset.run(Date.now(), id);
     return send(res, 201, { id });
   }
   if ((mm = /^\/api\/assets\/([a-f0-9]{64})$/.exec(p)) && m === 'GET') {
-    const a = q.asset.get(mm[1]); if (!a) throw new HttpError(404, 'Not found');
+    const a = q.asset.get(mm[1]); if (!a || !canReadAsset(mm[1], a.uploaded_by, user)) throw new HttpError(404, 'Not found');
     // Served only as data for the app to read: never rendered as a page, and SVG can't run anything.
     return send(res, 200, Buffer.from(a.bytes), { 'content-type': a.type, 'content-disposition': 'attachment', 'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; sandbox", 'cache-control': 'private, max-age=31536000, immutable' });
   }
