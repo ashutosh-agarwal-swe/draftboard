@@ -250,8 +250,6 @@ function allow(key, rate, burst, cost = 1) {
 }
 function clientIp(req) {
   if (TRUST_PROXY) {
-    const real = req.headers['x-real-ip'];
-    if (typeof real === 'string' && real.trim()) return real.trim().slice(0, 64);
     const xff = req.headers['x-forwarded-for'];
     if (typeof xff === 'string') { const last = xff.split(',').map(s => s.trim()).filter(Boolean).pop(); if (last) return last.slice(0, 64); }
   }
