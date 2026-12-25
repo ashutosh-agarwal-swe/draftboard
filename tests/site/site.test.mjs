@@ -155,6 +155,17 @@ test('every section in a contents list exists', () => {
     for (const [, id] of html.matchAll(/href="(?:\/about\/)?#([\w-]+)"/g))
       if (at !== '/' && (id !== 'questions' || at === '/about/')) assert.ok(html.includes(`id="${id}"`), `${at} #${id}`);
 });
+test('French pages: plain section addresses, spaces that cannot break, and menu names marked as English', () => {
+  for (const at of ['/fr/confidentialite/', '/fr/conditions/']) {
+    const html = pages.find(([p]) => p === at)[1];
+    for (const [, id] of html.matchAll(/<h2 id="([^"]+)"/g)) assert.match(id, /^[a-z]+(-[a-z]+)*$/, id);
+    assert.doesNotMatch(html.slice(html.indexOf('<main')).replace(/<[^>]+>/g, ''), / [:?!]/);
+    assert.doesNotMatch(one(head(html), /<meta name="description" content="([^"]+)"/g), / [:?!]/);
+  }
+  const privacy = pages.find(([p]) => p === '/fr/confidentialite/')[1];
+  assert.match(privacy, /id="ce-que-consigne-notre-hebergeur"/);
+  assert.equal(privacy.match(/<i lang="en">/g).length, 7);
+});
 test('a staging copy is kept out of search results', () => {
   const dir = path.join(path.dirname(out), 'staging');
   build(dir, { staging: true });

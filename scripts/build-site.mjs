@@ -186,14 +186,20 @@ export function build(out, { staging = false, now = new Date() } = {}) {
     const text = fs.readFileSync(path.join(SITE, 'pages', file), 'utf8');
     const m = /^<!--(\{.*\})-->\n/.exec(text);
     if (!m) throw new Error(`${file} must start with <!--{…}-->`);
-    pages.push({ file, ...JSON.parse(m[1]), body: text.slice(m[0].length) });
+    const page = { file, ...JSON.parse(m[1]), body: text.slice(m[0].length) };
+    // French puts a space that can't break before : ? and !
+    if (page.lang !== 'en') {
+      for (const k of ['title', 'description']) page[k] = page[k].replace(/ ([:?!])/g, '\u00a0$1');
+      page.body = page.body.replace(/ ([:?!])/g, '&nbsp;$1');
+    }
+    pages.push(page);
   }
   const host = new URL(cfg.url).host;
   for (const page of pages) {
     const fr = page.lang !== 'en';
     const date = new Intl.DateTimeFormat(fr ? 'fr-CA' : 'en-CA', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(cfg.updated));
     // "owner" is the person or company behind the business name. It's optional, and published only if site.json gives it.
-    const name = cfg.owner ? `${cfg.owner}, ${fr ? 'faisant affaire sous le nom' : 'doing business as'} ${cfg.maker}` : cfg.maker;
+    const name = cfg.owner ? `${cfg.owner}, ${fr ? 'faisant affaire sous le nom de' : 'doing business as'} ${cfg.maker}` : cfg.maker;
     const who = [name, fr ? cfg.aboutFr : cfg.about].filter(Boolean).join(', ');
     const law = fr ? cfg.governingLawFr : cfg.governingLaw;
     const values = {
@@ -205,7 +211,7 @@ export function build(out, { staging = false, now = new Date() } = {}) {
       operator: fr ? `Le site est exploité par ${who}.` : `The site is run by ${who}.`,
       law: law ? `<h2>${fr ? 'Droit applicable' : 'Governing law'}</h2>\n<p>${esc(law)}</p>` : '',
     };
-    const body = (fr ? page.body.replace(/ ([:?!])/g, '&nbsp;$1') : page.body).replace(/\{\{(\w+)\}\}/g, (all, k) => {
+    const body = page.body.replace(/\{\{(\w+)\}\}/g, (all, k) => {
       if (!(k in values)) throw new Error(`${page.file}: unknown ${all}`);
       return k === 'law' ? values[k] : esc(values[k]);
     });
@@ -214,6 +220,7 @@ export function build(out, { staging = false, now = new Date() } = {}) {
     const slug = (t) =>
       plain(t)
         .normalize('NFD')
+        .replace(/\p{M}/gu, '') // é is e and an accent mark here; drop the mark
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-|-$/g, '');
@@ -304,7 +311,7 @@ ${
       : `<div class="wrap doc">\n<article>\n${inner.trim()}\n</article>\n<nav class="toc" aria-label="${fr ? 'Sur cette page' : 'On this page'}"><b>${fr ? 'Sur cette page' : 'On this page'}</b><ul>${sections.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('')}</ul></nav>\n</div>`
 }
 </main>
-<footer class="end"><div class="last"><h2>${fr ? 'La page est blanche. À vous.' : 'The page is blank. Go on.'}</h2><a class="cta" href="/">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></div><nav aria-label="${fr ? 'Pied de page' : 'Footer'}">${nav.join('')}</nav><small>© 2026 ${esc(cfg.maker)}. ${fr ? 'Logiciel libre sous licence AGPL-3.0.' : 'Open source under the AGPL-3.0 licence.'}</small></footer>
+<footer class="end"><div class="last"><h2>${fr ? 'La page est blanche. À vous de jouer.' : 'The page is blank. Go on.'}</h2><a class="cta" href="/">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></div><nav aria-label="${fr ? 'Pied de page' : 'Footer'}">${nav.join('')}</nav><small>© 2026 ${esc(cfg.maker)}. ${fr ? 'Logiciel libre sous licence AGPL-3.0.' : 'Open source under the AGPL-3.0 licence.'}</small></footer>
 ${landing ? `<script>${MAT_JS}</script>\n` : ''}</body>
 </html>
 `,
