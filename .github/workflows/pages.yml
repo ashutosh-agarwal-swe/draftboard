@@ -1,0 +1,95 @@
+# Publishes the editor at the repository's GitHub Pages address (draftboard.screenside.ca once the custom domain
+# is set in Settings > Pages): checks, then build, then publish, then a check of the live site.
+#
+# GitHub Pages can't send HTTP headers, so scripts/build-site.mjs prepares a copy that carries its own security
+# policy, makes no request to Google, and adds the pages, icons and files search engines read.
+#
+# To undo a bad publish: Actions > Publish the editor > Run workflow, and give the last good commit or tag.
+# The checks are skipped then, because that commit has already passed them. See docs/RUNBOOK.md.
+name: Publish the editor
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Commit or tag to put back. Leave empty to publish main.
+        type: string
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    if: ${{ !inputs.ref }}
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: checks
+    if: ${{ !cancelled() && (needs.checks.result == 'success' || needs.checks.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      commit: ${{ steps.commit.outputs.id }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: commit
+        run: echo "id=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - name: Download the editor's fonts, to serve them from the site
+        continue-on-error: true # the site still works without them; the build then says which are missing
+        run: node scripts/fetch-fonts.mjs
+      - run: node scripts/build-site.mjs _site
+        env:
+          SITE_COMMIT: ${{ steps.commit.outputs.id }}
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5
+        with:
+          path: _site
+          include-hidden-files: true
+
+  deploy:
+    needs: build
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  verify:
+    name: Check the live site
+    needs: [build, deploy]
+    if: ${{ !cancelled() && needs.deploy.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: node scripts/check-live.mjs "$URL" --commit "$COMMIT" --wait 660 # pages are cached for up to 10 minutes
+        env:
+          URL: ${{ needs.deploy.outputs.url }}
+          COMMIT: ${{ needs.build.outputs.commit }}

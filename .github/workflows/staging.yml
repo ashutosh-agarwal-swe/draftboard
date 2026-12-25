@@ -1,0 +1,64 @@
+# Builds a staging copy from the "staging" branch. It is always kept as a download. It is also published when a
+# second repository is set up for it (docs/RUNBOOK.md):
+#   - variable STAGING_REPO, such as your-name/draftboard-staging, and variable STAGING_DOMAIN
+#   - secret STAGING_DEPLOY_KEY: a deploy key with write access to that repository only
+# Staging must have an address of its own. On the public site's address it would share visitors' saved designs.
+name: Staging
+
+on:
+  push:
+    branches: [staging]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging
+  cancel-in-progress: true
+
+jobs:
+  staging:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      REPO: ${{ vars.STAGING_REPO }}
+      DOMAIN: ${{ vars.STAGING_DOMAIN }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm run test:server
+      - name: Download the editor's fonts, to serve them from the site
+        continue-on-error: true # the site still works without them; the build then says which are missing
+        run: node scripts/fetch-fonts.mjs
+      - run: node scripts/build-site.mjs _site
+        env:
+          STAGING: '1'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: staging-site
+          path: _site
+          include-hidden-files: true
+          retention-days: 14
+      - name: Publish to the staging repository
+        if: ${{ env.REPO != '' && env.DOMAIN != '' }}
+        env:
+          KEY: ${{ secrets.STAGING_DEPLOY_KEY }}
+        run: |
+          if [ "$REPO" = "$GITHUB_REPOSITORY" ]; then echo 'Staging needs a repository of its own.'; exit 1; fi
+          if [ "$DOMAIN" = "$(node -p "new URL(require('./site/site.json').url).host")" ]; then echo 'Staging needs an address of its own.'; exit 1; fi
+          install -d -m 700 ~/.ssh
+          (umask 077; printf '%s\n' "$KEY" > ~/.ssh/staging)
+          # GitHub's own list of its keys, over HTTPS
+          curl -fsS https://api.github.com/meta | node -pe "JSON.parse(require('fs').readFileSync(0)).ssh_keys.map(k => 'github.com ' + k).join('\n')" > ~/.ssh/known_hosts
+          printf '%s\n' "$DOMAIN" > _site/CNAME
+          cd _site
+          git init -q -b gh-pages
+          git add -A
+          git -c user.name=staging -c user.email=staging@users.noreply.github.com commit -qm "$GITHUB_SHA"
+          GIT_SSH_COMMAND='ssh -i ~/.ssh/staging -o IdentitiesOnly=yes' git push -qf "git@github.com:$REPO.git" gh-pages
+          rm ~/.ssh/staging

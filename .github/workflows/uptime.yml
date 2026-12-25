@@ -1,0 +1,48 @@
+# Checks the public site twice an hour. When something is wrong it opens an issue, which GitHub emails to everyone
+# watching the repository, and closes it when the site is well again.
+# GitHub can run scheduled jobs late, and turns them off after 60 days without a commit, so for a team that relies
+# on the site, also use an outside monitor (docs/RUNBOOK.md).
+name: Uptime
+
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime
+
+jobs:
+  check:
+    if: ${{ !github.event.repository.fork }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: check
+        continue-on-error: true
+        run: node scripts/check-live.mjs "$(node -p "require('./site/site.json').url")" --wait 60 2> problems.txt
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          OUTCOME: ${{ steps.check.outcome }}
+          RUN: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title='The public site has a problem'
+          open=$(gh issue list --state open --search "in:title \"$title\"" --json number,title --jq "map(select(.title == \"$title\"))[0].number // empty")
+          if [ "$OUTCOME" = failure ]; then
+            cat problems.txt
+            if [ -z "$open" ]; then
+              { cat problems.txt; printf '\nFound by the [uptime check](%s). It closes this when the site is well again. What to do: docs/RUNBOOK.md.\n' "$RUN"; } > body.md
+              gh issue create --title "$title" --body-file body.md
+            fi
+            exit 1
+          elif [ -n "$open" ]; then
+            gh issue close "$open" --comment "The site is well again ([check]($RUN))."
+          fi

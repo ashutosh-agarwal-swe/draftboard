@@ -1,0 +1,13 @@
+# Weekly pull requests for newer GitHub Actions and test tools. The editor and server use no packages.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+    groups: { actions: { patterns: ['*'] } }
+    cooldown: { default-days: 7 }
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    groups: { tools: { patterns: ['*'] } }
+    cooldown: { default-days: 7 }
