@@ -146,7 +146,7 @@ test('the legal pages exist in both languages and say how to reach us', () => {
     assert.match(
       html,
       p.startsWith('/fr/')
-        ? /Screenside Signals, appellation commerciale enregistrée/
+        ? /Screenside Signals, nom commercial enregistré au Nouveau-Brunswick \(Canada\) à titre d/
         : /Screenside Signals, a business name registered in New Brunswick/,
     );
   }
