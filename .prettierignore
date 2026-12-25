@@ -1,0 +1,8 @@
+# Built or bought in
+_site/
+fonts/
+data/
+package-lock.json
+# Wording that is easier to review one paragraph per line
+site/pages/
+*.md

@@ -1,0 +1,34 @@
+<!--{"path":"accessibility/","lang":"en","title":"Accessibility","description":"How to use Draftboard with a keyboard or screen reader, what does not work yet, and how to tell us about a problem."}-->
+<h1>Accessibility</h1>
+<p class="lead">We want people to be able to design with a keyboard, a screen reader, zoom or touch. Most of the editor works that way. Some parts do not yet, and they are listed below.</p>
+<p class="meta">Last updated {{updated}}.</p>
+
+<h2>Our target</h2>
+<p>We aim for level AA of the Web Content Accessibility Guidelines (WCAG) 2.2. Automated checks run on every change: names and roles, keyboard focus, text contrast in both themes, target size, and layout at 320 pixels wide. People who use assistive technology every day have not yet formally tested the editor, so we do not claim full conformance.</p>
+
+<h2>Using the keyboard</h2>
+<ul>
+<li><b>Tab</b> on the page moves through its items in order, and Enter edits the selected one.</li>
+<li><b>Arrow keys</b> move the selected item. Hold Shift for bigger steps.</li>
+<li><b>Position, size and rotation</b> can be typed in the right-hand panel, so nothing there needs dragging.</li>
+<li><b>Ctrl+K</b> (Cmd+K on a Mac) finds any command by name.</li>
+<li><b>?</b> lists every shortcut.</li>
+</ul>
+
+<h2>Making accessible designs</h2>
+<ul>
+<li><b>Check design</b> in the File menu finds weak contrast, small text and missing alt text.</li>
+<li><b>Colour-blindness preview</b> in the View menu shows the page as other people see it.</li>
+<li>Alt text is included in HTML, SVG, PowerPoint and Markdown exports.</li>
+</ul>
+
+<h2>What does not work yet</h2>
+<ul>
+<li>Freehand drawing, the pen tool and the signature pad need a mouse, finger or stylus. Shapes from the Elements tab and SVG files can be added without one.</li>
+<li>Drawing a connector on the page needs dragging. Making a diagram from text does not.</li>
+<li>Exported PDFs have searchable text but no tags for headings, reading order or alt text. For a document that must be accessible, export HTML or PowerPoint instead.</li>
+<li>The editor is in English only. The privacy policy and the terms are also in French.</li>
+</ul>
+
+<h2>Tell us about a problem</h2>
+<p>Write to <a href="mailto:{{email}}">{{email}}</a> or <a href="{{repo}}/issues">open an issue</a>. Say what you were trying to do and which browser and assistive technology you use. If you need this information in another format, ask. We aim to reply within 7 days.</p>

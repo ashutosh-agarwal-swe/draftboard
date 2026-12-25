@@ -6,7 +6,9 @@ You pick a page size or template, add text, shapes, images, icons, charts and ta
 
 The editor is one file, `index.html`, with no build step and nothing to install. The optional team server is one more file, `server/draftboard-server.mjs`, which needs Node.js and no packages.
 
-**Status:** Draftboard is maintained for bug fixes, security fixes and browser compatibility only. New features are on hold, and outside code contributions aren't being accepted (issues and bug reports are welcome; see [Contributing](#contributing)).
+**Status:** Draftboard is actively developed. The maintainer adds new features, fixes bugs and security problems, and keeps up with browsers. Outside code contributions aren't being accepted, but ideas, issues and bug reports are welcome; see [Contributing](#contributing).
+
+![The Draftboard editor with a poster open: tools on the left, the page in the middle, settings on the right](site/static/editor.webp)
 
 **Try it:** the editor runs at [draftboard.screenside.ca](https://draftboard.screenside.ca). Designs made there are kept in your browser only. No hosted team server is offered; to share designs and edit them together, run your own (see [Sharing and live editing](#sharing-and-live-editing)).
 
@@ -16,6 +18,7 @@ The editor is one file, `index.html`, with no build step and nothing to install.
 - [Features](#features)
 - [Sharing and live editing](#sharing-and-live-editing)
 - [Hosting the editor on GitHub Pages](#hosting-the-editor-on-github-pages)
+- [Tests and checks](#tests-and-checks)
 - [Keyboard](#keyboard)
 - [Project file format](#project-file-format)
 - [How it's built](#how-its-built)
@@ -33,7 +36,7 @@ The editor is one file, `index.html`, with no build step and nothing to install.
 **With your team:** run the team server, which serves the editor and stores shared designs:
 
 ```sh
-# Node.js 22.13 or later. Make one long random token per person:
+# Node.js 22.24, 24.24 or 26.15, or later in those lines. Make one long random token per person:
 node -e "console.log(require('crypto').randomBytes(24).toString('base64url'))"
 
 DRAFTBOARD_TOKENS="ana:<token>,sam:<token>" node server/draftboard-server.mjs
@@ -97,7 +100,13 @@ Open the address it prints and enter your token. Then open a design and choose F
 
 **Editing**
 - Select, shift-select and box select. Move with smart guides. Alt-drag duplicates, and holding Alt while pointing measures distances.
-- Resize, rotate, flip, group, lock, align, distribute and arrange.
+- Resize, rotate (by any angle or 90° at a time), flip, group, lock, align, distribute and arrange.
+- **Combine shapes** (right-click menu): join, cut out, keep the overlap, or remove the overlap. Curves stay curves, and the result can be edited with the pen tool.
+- **Step and repeat:** copies in rows and columns with exact spacing.
+- Paste in place, and copy the selection to every page.
+- **Select the same** colour, font or kind of item, and **replace a colour** everywhere in the design.
+- Zoom to the selection, and a hand tool (H, or hold Space) for moving around. Two fingers pan and zoom on a touch screen.
+- **Colour-blindness preview** (View menu): see the page as people with four kinds of colour vision see it.
 - Drop shadows, opacity and 16 blend modes. Copy and paste style.
 - Colour tools:
   - a colour picker with an eyedropper;
@@ -198,7 +207,9 @@ Open the address it prints and enter your token. Then open a design and choose F
   It works for text, shapes, pen shapes, imported logos and silhouettes alike. "Only the dark parts" traces dark artwork on a light background. Models are flat raised shapes, not sculpted ones, and detail finer than about 0.2 mm is smoothed. The models are closed surfaces (every edge shared), which slicers need.
 - **Animated GIF** of the pages, as a slideshow, at 480 to 1080 px wide, with 1 to 5 seconds per page.
 - **Markdown (.md):** all the text, tables, chart data, links and alt text, in reading order.
+- **Only the selection,** as a PNG with a clear background or an SVG.
 - A project file (`.json`) holding everything, images included.
+- **Back up all my designs** (File menu): every design saved in this browser, in one zip that Open project file can bring back.
 
 **More tools from the same maker**
 - Draftboard doesn't open or edit PDFs. [screenside.ca](https://screenside.ca), also by Screenside Signals, has free PDF, image, text and developer tools that run on your device. Draftboard points there from the About screen and when someone tries to import a PDF. This link isn't part of the required credit, so copies of Draftboard may remove it.
@@ -241,6 +252,7 @@ There are two limitations to know about. Version history and Recently deleted co
 | `DRAFTBOARD_TOKENS` | (none) | `name:token,name:token`, one token per person. Names appear on cursors and in the server log, and are what "Who can open this design" uses. Each token must be at least 24 characters. |
 | `DRAFTBOARD_TOKEN` | (none) | One shared token for everyone. Everyone is then the same person, so per-design access is off and anyone can do everything. |
 | `DRAFTBOARD_USER_HEADER` | (none) | Trust a sign-in proxy that puts the user's name in this header, for example `X-Forwarded-User`. Allowed only with `HOST=127.0.0.1`, and the proxy **must** overwrite any value the browser sends. |
+| `DRAFTBOARD_TRUST_PROXY` | off | `1` reads the visitor's IP from the rightmost `X-Forwarded-For` entry for sign-in and request rate limits. Allowed only with `HOST=127.0.0.1` behind a trusted reverse proxy. |
 | `DRAFTBOARD_INSECURE_NO_AUTH` | off | `1` lets anyone in without signing in, only on `127.0.0.1`. Use it to try the server alone. |
 | `HOST`, `PORT` | `127.0.0.1`, `8790` | Where the server listens. |
 | `DRAFTBOARD_HOSTS` | (localhost names) | The host names people use to reach the server, comma-separated, for example `draftboard.example.com`. Required behind a proxy; the server warns at start-up if it's missing. |
@@ -254,6 +266,14 @@ There are two limitations to know about. Version history and Recently deleted co
 | `DRAFTBOARD_HISTORY_DAYS` | 30 | How long saved versions of shared designs are kept. |
 | `DRAFTBOARD_SNAPSHOT_MINUTES` | 60 | How often a version is kept automatically while people edit. |
 | `DRAFTBOARD_HSTS` | off | `1` adds an HSTS header. Turn it on once HTTPS works. |
+| `DRAFTBOARD_BACKUP_DIR` | off | A folder for automatic backups. Use another disk. See [Backups](#backups). |
+| `DRAFTBOARD_BACKUP_HOURS`, `DRAFTBOARD_BACKUP_KEEP` | 24, 14 | How often to back up, and how many copies to keep. |
+| `DRAFTBOARD_ALERT_WEBHOOK` | off | An `https://` address told when something needs attention, in the format Slack uses (`{"text": "…"}`): a crash, repeated errors, a failed backup, nearly full storage, or many failed sign-ins. At most one message an hour of each kind. |
+| `DRAFTBOARD_LOG` | text | `json` writes one JSON object per line, for log collectors. |
+| `DRAFTBOARD_ACCESS_LOG` | off | `1` logs every request, with ids and tokens left out. |
+| `DRAFTBOARD_METRICS_TOKEN` | off | Turns on `/metrics` in the Prometheus format. At least 24 characters, sent as `Authorization: Bearer …`. |
+| `DRAFTBOARD_TELEMETRY` | on | `0` stops counting which features are used and recording editor errors on this server. Nothing is ever sent elsewhere, counts carry no names, and browsers that ask not to be tracked are left out. |
+| `DRAFTBOARD_PRIVACY_URL`, `DRAFTBOARD_TERMS_URL` | (none) | Links to your own policies, shown on the About screen. |
 | `DRAFTBOARD_GOOGLE_FONTS` | on | `0` stops the editor contacting Google Fonts. It then uses fonts installed on each computer, so designs may look slightly different. Useful where privacy rules (such as GDPR) apply. |
 
 Number settings must be plain numbers (`15`, not `15MB`); the server refuses to start otherwise, so a typing mistake can't switch a limit off. Names can be up to 200 characters, so email addresses work.
@@ -282,26 +302,55 @@ To use your company's single sign-on instead of tokens, put an authenticating pr
 
 ### Backups
 
-Everything shared lives in one SQLite file (`data/draftboard.db`, plus `-wal` and `-shm` files while it runs): designs, their versions, access settings, templates, the brand kit and images. Back it up with:
+Everything shared lives in one SQLite file (`data/draftboard.db`, plus `-wal` and `-shm` files while it runs): designs, their versions, access settings, templates, the brand kit and images. Set `DRAFTBOARD_BACKUP_DIR` to back it up automatically, or run this at any time, with the server running or not:
 
 ```sh
-sqlite3 data/draftboard.db ".backup 'draftboard-backup.db'"
+node server/draftboard-server.mjs backup                          # saves and checks a copy in backups/
+node server/draftboard-server.mjs verify  backups/<file>.db       # checks a copy again
+node server/draftboard-server.mjs restore backups/<file>.db       # stop the server first
 ```
 
-To restore, stop the server and copy the backup in place. The data folder is created readable only by the account running the server. Keep it out of Git: `.gitignore` already excludes it.
+Every backup is opened and checked, images included, before it counts. A restore keeps the database it replaces, so it can be undone. Copying `draftboard.db` by hand while the server runs can miss recent changes; don't.
+
+A backup holds everything shared, unencrypted, and it still holds what people have since deleted, until it is itself replaced. Keep a copy on another machine, and treat it like the database. The data folder is created readable only by the account running the server. `.gitignore` keeps both out of Git.
+
+### Watching over it
+
+`/healthz` answers when the server is running, and `/readyz` when it can also use its database. Neither needs a sign-in. View › Team usage shows admins storage, errors, the last backup and which features are used. [docs/RUNBOOK.md](docs/RUNBOOK.md) covers monitoring, alerts, restores and what to do when something breaks.
+
+### People's data
+
+File › My data on the team server lets each person download everything the server holds about them, or delete it. Deleting removes the designs they own, and takes their name off comments and versions in other people's designs. It needs a token for each person, or single sign-on.
 
 ## Hosting the editor on GitHub Pages
 
-The workflow in `.github/workflows/pages.yml` publishes the editor whenever `main` changes. GitHub Pages can't send the security headers the team server sends, so the workflow publishes a prepared copy of `index.html` that carries its own policy in a `<meta>` tag:
+The workflow in `.github/workflows/pages.yml` runs the checks, publishes the editor whenever `main` changes, then checks the live site. GitHub Pages can't send the security headers the team server sends, so `scripts/build-site.mjs` prepares a copy of `index.html` that carries its own policy in a `<meta>` tag:
 
-- the Google Fonts links in the page's `<head>` are removed, so the editor makes no request to Google (it then uses the fonts installed on each computer);
-- scripts are allowed only by the SHA-256 hash of the editor's own script, worked out from the file on every run;
-- `connect-src 'none'`: there's no server, and the editor makes no network requests at all;
-- a built-in empty icon, so browsers don't ask for `/favicon.ico` either.
+- the Google Fonts links in the page's `<head>` are removed, so the editor makes no request to Google;
+- scripts are allowed only by the SHA-256 hashes of the editor's own scripts, worked out from the file on every run;
+- `connect-src 'none'`: there's no server, and the editor makes no network requests at all.
+
+It also adds the pages in `site/pages` (about, privacy, terms, accessibility, and French versions of the legal ones), a 404 page, icons, link previews, structured data, `sitemap.xml`, `robots.txt`, `llms.txt` and `security.txt`. **If you host your own copy, change `site/site.json` and rewrite the legal pages:** they speak for Screenside Signals.
+
+**Fonts.** Each publish first downloads the 12 fonts in the editor's list with `scripts/fetch-fonts.mjs` and serves them from the site itself, so visitors never contact Google. If that download fails, the site is still published, with the three fonts kept in `site/fonts` and similar ones from each visitor's computer for the rest. For a team server, run the script once: it then serves the fonts too.
 
 Browsers ignore `frame-ancestors` in a `<meta>` tag, so other sites can show the hosted copy inside a frame. A header from a proxy (such as Cloudflare) can add it. Never serve the editor from a path of a site that has other apps or signed-in sessions: it would share their browser storage.
 
-To use it: Settings › Pages › Source: GitHub Actions; then set the custom domain there (a `CNAME` file is ignored with this source).
+To use it: Settings › Pages › Source: GitHub Actions; then set the custom domain there (a `CNAME` file is ignored with this source). To undo a bad publish, see [docs/RUNBOOK.md](docs/RUNBOOK.md#undo-a-bad-publish).
+
+## Tests and checks
+
+The server and site tests need only Node.js. The editor tests use Playwright, and the formatter is Prettier; neither is part of Draftboard itself.
+
+```sh
+npm run test:server                 # server, backups and restores, the public site
+npm ci && npx playwright install    # once
+npm run test:editor                 # editor; BROWSER=firefox or webkit for the others
+npm run format                      # before committing
+node scripts/build-site.mjs         # the public copy, in _site/
+```
+
+GitHub runs all of it on every push, along with a scan for secrets, a check for known holes in the test tools, and CodeQL.
 
 ## Keyboard
 
@@ -311,9 +360,15 @@ On a Mac, use Cmd for Ctrl and Option for Alt. Press **?** in the app for the fu
 |---|---|
 | Ctrl+Z, Ctrl+Shift+Z (or Ctrl+Y) | Undo, redo |
 | Ctrl+C / X / V | Copy, cut, paste |
+| Ctrl+Shift+V | Paste in place |
 | Ctrl+D | Duplicate |
 | Ctrl+Shift+D | Duplicate the page |
 | Shift+R | Show or hide rulers and guides |
+| Shift+] / Shift+[ | Rotate 90° right or left |
+| Shift+2 | Zoom to the selection |
+| H, or hold Space | Hand tool, for moving around |
+| Tab / Shift+Tab (on the page) | Select the next or previous item |
+| In Layers: Alt+↑ / Alt+↓, F2 | Move forward or back, rename |
 | Ctrl+B / I / U, Ctrl+Shift+X (while typing) | Bold, italic, underline, strikethrough for the selected words |
 | N / V (while presenting) | Speaker notes / presenter window |
 | Alt+← / Alt+→ | Move the page earlier or later |
@@ -379,7 +434,7 @@ Opening a file checks every field. Unknown element types and fields are dropped,
 
 - Everything from outside the browser is checked field by field, and text is only ever shown as text. That covers project files, pasted content, imported documents and teammates' changes.
 - The team server:
-  - requires a sign-in;
+  - requires a sign-in for everything except its health checks;
   - refuses requests from other websites and unknown host names;
   - checks the actual bytes of every image and font;
   - serves pages with a strict Content Security Policy;

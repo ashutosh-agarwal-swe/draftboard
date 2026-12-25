@@ -1,0 +1,88 @@
+<!--{"path":"about/","lang":"en","title":"What Draftboard does: free, open-source design editor","description":"Draftboard makes posts, slides, posters, diagrams, charts and business cards in the browser. What it can do, what it exports, and where your designs are kept.","faq":true,"layout":"landing"}-->
+<section class="mat" aria-label="Introduction">
+<svg class="lines" aria-hidden="true"><defs><pattern id="g" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M20 0v100M40 0v100M60 0v100M80 0v100M0 20h100M0 40h100M0 60h100M0 80h100" stroke="#fff" stroke-opacity=".09"/><path d="M.5 0v100M0 .5h100" stroke="#fff" stroke-opacity=".28"/></pattern></defs><rect width="100%" height="100%" fill="url(#g)"/></svg>
+<div class="intro">
+<h1>A free design editor with nothing to sign up for</h1>
+<p class="lead">Make posters, slides, diagrams and business cards in your browser. Your designs stay on your device.</p>
+<p class="go"><a class="cta" href="/">Open the editor</a></p>
+<p class="hint" hidden>The paper on this mat moves. Drag it<span>, or use Tab and the arrow keys</span>.</p>
+</div>
+<div class="pieces">
+<div class="piece slide" data-size="1280 × 720 px"><img src="/art-slide.webp" width="900" height="506" alt="A slide titled Posters pay for the fair, with a column chart"></div>
+<div class="piece flow" data-size="8.5 × 11 in"><img src="/art-flow.webp" width="696" height="900" alt="A flowchart for checking, printing and packing a file"></div>
+<div class="piece badge" data-size="90 × 121 mm"><img src="/art-badge.webp" width="670" height="900" alt="A yellow name badge for Mateo, screen printer"></div>
+<div class="piece poster on" data-size="A3, 297 × 420 mm"><img src="/art-poster.webp" width="638" height="900" alt="A red poster for the Low Tide Print Fair, with rows of overlapping circles like waves" fetchpriority="high"></div>
+<div class="piece card" data-size="3.5 × 2 in"><img src="/art-card.webp" width="900" height="514" alt="A business card for Noor Haddad, printmaker"></div>
+</div>
+</section>
+
+<section class="wrap files">
+<div>
+<h2>One fair, five files</h2>
+<p>Everything on that mat was made in Draftboard, for a print fair we invented. Each piece can leave as the file the next person needs.</p>
+</div>
+<dl>
+<div><dt>PDF</dt><dd>For the print shop, with bleed and crop marks. The words can be selected and searched.</dd></div>
+<div><dt>PNG, JPG, WebP</dt><dd>For posts and web pages, at any width.</dd></div>
+<div><dt>SVG</dt><dd>For logos and anything that has to stay sharp.</dd></div>
+<div><dt>PowerPoint</dt><dd>For a colleague who will edit the text and shapes.</dd></div>
+<div><dt>GIF, MP4, WebM</dt><dd>For animated posts, with transitions between pages.</dd></div>
+<div><dt>STL, DXF</dt><dd>For 3D printers and laser cutters, at real size.</dd></div>
+<div><dt>HTML, Markdown</dt><dd>For a web page, or only the words.</dd></div>
+</dl>
+</section>
+
+<section class="shot">
+<div class="wrap">
+<h2>The link opens the editor, not a dashboard</h2>
+<p>Pages, layers, templates and export are all in one window. Press Ctrl+K and type to find any command.</p>
+</div>
+<img src="/editor.webp" width="1800" height="1125" alt="The Draftboard editor with the Low Tide poster open: tools on the left, the page in the middle, and settings for the selected headline on the right." loading="lazy" decoding="async">
+</section>
+
+<section class="wrap type">
+<div>
+<h2>Type a flowchart</h2>
+<p>Write the steps with arrows between them. Draftboard draws the boxes, joins them and lays them out. You can move anything afterwards, and the lines follow.</p>
+<p>Mermaid text works too, and so do org charts from a spreadsheet.</p>
+<pre tabindex="0" aria-label="Example text">Start -&gt; Check the file -&gt; {Bleed added?}
+{Bleed added?} -yes-&gt; Print
+{Bleed added?} -no-&gt; Ask for a new file
+Print -&gt; Trim -&gt; (Pack)</pre>
+</div>
+<img src="/art-flow.webp" width="696" height="900" alt="The flowchart drawn from that text" loading="lazy" decoding="async">
+</section>
+
+<section class="tab">
+<div class="wrap">
+<h2>Nothing leaves this tab</h2>
+<div>
+<p>The editor on this site has no server behind it. It sends no designs, no usage data and no error reports. There are no cookies.</p>
+<p>That is a rule your browser enforces, not only a promise. The page tells it to block every connection the editor could try to make:</p>
+<pre tabindex="0" aria-label="The rule">connect-src 'none'</pre>
+<p>So keep your own copies. Clearing your browser's data deletes your designs, and we have no backup to give you.</p>
+</div>
+</div>
+</section>
+
+<section class="wrap faq" id="questions">
+<h2>Questions</h2>
+<div>
+<h3>Is Draftboard free?</h3>
+<p>Yes. There is no paid plan, watermark or trial. The code is open source under the GNU AGPL version 3, and a separate commercial licence is available for companies that need one.</p>
+<h3>Do I need an account?</h3>
+<p>No. Open the page and start. There is nothing to sign up for or install.</p>
+<h3>Where are my designs saved?</h3>
+<p>In your browser, on your own device. Clearing the browser's data deletes them, and some browsers clear sites you have not visited for a while, so save a project file of anything you want to keep (File, then Save project file).</p>
+<h3>What can Draftboard export?</h3>
+<p>PNG, JPG, WebP, PDF (with selectable text), SVG, PowerPoint with editable text and shapes, HTML, Markdown, animated GIF, MP4 or WebM video, STL and DXF.</p>
+<h3>What can Draftboard open?</h3>
+<p>Word, PowerPoint, Markdown, HTML, text and CSV files, SVG artwork, PNG, JPG, WebP and GIF images, and its own project files. It does not open PDFs.</p>
+<h3>Can a team edit the same design?</h3>
+<p>Not on this site. The project includes a small server you can run yourself. It adds shared designs, live editing, comments, version history, and control over who can open each design.</p>
+<h3>Does it work offline?</h3>
+<p>Once the page has loaded, yes. You can also download the single <code>index.html</code> file and open it with no connection at all.</p>
+<h3>Which browsers does it support?</h3>
+<p>Current versions of Chrome, Edge, Firefox and Safari, on computers, tablets and phones. A larger screen is more comfortable for detailed work.</p>
+</div>
+</section>

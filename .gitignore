@@ -1,0 +1,23 @@
+# Shared designs and images stored by the team server. Never commit these.
+data/
+*.db
+*.db-wal
+*.db-shm
+draftboard-backup*.db
+
+# Secrets: keep tokens in the environment, never in files in the repo.
+.env
+.env.*
+
+.DS_Store
+Thumbs.db
+*.log
+node_modules/
+backups/
+*.before-restore-*
+
+# The built public copy (scripts/build-site.mjs)
+_site/
+
+# Kept privately: audits and the owner's notes
+private/
