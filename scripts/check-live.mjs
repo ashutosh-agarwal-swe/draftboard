@@ -34,7 +34,7 @@ export async function check(base, { server = false, commit = '' } = {}) {
     const api = await get('/api/designs');
     if (api) expect(api.status === 401, `/api/designs answered ${api.status} without a sign-in; it must be 401`);
   }
-  const home = await get('/');
+  const home = await get(server ? '/' : '/editor/');
   if (home) {
     expect(home.status === 200, `the editor answered ${home.status}`);
     expect(home.ms < 8000, `the editor took ${home.ms} ms`);
@@ -45,7 +45,9 @@ export async function check(base, { server = false, commit = '' } = {}) {
     expect(csp && /script-src '?sha256-/.test(csp), 'the editor has lost its security policy');
   }
   if (!server) {
-    for (const p of ['/about/', '/privacy/', '/terms/', '/accessibility/', '/robots.txt', '/sitemap.xml', '/og.png', '/favicon.ico']) {
+    const front = await get('/');
+    if (front) expect(front.status === 200 && /class="mat"/.test(front.text), 'the front page is not complete');
+    for (const p of ['/privacy/', '/terms/', '/accessibility/', '/robots.txt', '/sitemap.xml', '/og.png', '/favicon.ico']) {
       const r = await get(p);
       if (r) expect(r.status === 200, `${p} answered ${r.status}`);
     }

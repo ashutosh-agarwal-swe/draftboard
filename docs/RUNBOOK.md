@@ -28,6 +28,8 @@ Every change to `main` runs the checks, then publishes, then checks the live sit
 2. Actions › **Publish the editor** › Run workflow, on `main`. Put that commit in the box and run it.
 3. Then revert the bad change on `main`. Until you do, the next publish brings it back.
 
+Putting back a commit from before the front page moved (the editor was at `/` until late December 2026) works too, but the live check then reports that `/editor/` is missing. Ignore that one line.
+
 This works for commits that have `scripts/build-site.mjs`, which arrived in version 1.1.0. For an older one, open its run and choose Re-run all jobs (GitHub allows this for 30 days).
 
 Designs live in visitors' browsers and an older editor can open them. A project file that uses something newer loses only that part.

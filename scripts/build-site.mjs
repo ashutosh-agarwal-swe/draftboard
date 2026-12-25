@@ -73,6 +73,7 @@ export function build(out, { staging = false, now = new Date() } = {}) {
   if (!version) throw new Error("index.html has no APP_VERSION = 'x.y.z'");
   if (!/^https:\/\/[^/]+\/$/.test(cfg.url)) throw new Error('site.json: "url" must be https://host/');
   const url = (p) => cfg.url + p;
+  const EDITOR = 'editor/'; // the front page is site/pages/about.html
   const write = (file, data) => {
     const to = path.join(out, file);
     fs.mkdirSync(path.dirname(to), { recursive: true });
@@ -137,7 +138,7 @@ export function build(out, { staging = false, now = new Date() } = {}) {
         '@type': 'WebApplication',
         '@id': `${cfg.url}#app`,
         name: cfg.name,
-        url: cfg.url,
+        url: url(EDITOR),
         description,
         applicationCategory: 'DesignApplication',
         operatingSystem: 'Any',
@@ -166,14 +167,19 @@ export function build(out, { staging = false, now = new Date() } = {}) {
     editor,
     [
       ...(staging ? [robots] : []),
-      ...social({ title: EDITOR_TITLE, description, page: '' }),
+      ...social({ title: EDITOR_TITLE, description, page: EDITOR }),
       ...common,
       '<link rel="stylesheet" id="webfonts" media="print" href="/fonts/fonts.css">',
       jsonLd(app),
     ],
     { fonts: true },
   );
-  write('index.html', hosted.html);
+  write(`${EDITOR}index.html`, hosted.html);
+  // The front page was here for a short while. Anyone who kept the address is sent on.
+  write(
+    'about/index.html',
+    `<!DOCTYPE html>\n<html lang="en">\n<head>\n<meta charset="utf-8">\n<meta http-equiv="refresh" content="0; url=/">\n<link rel="canonical" href="${cfg.url}">\n<title>Moved | ${esc(cfg.name)}</title>\n</head>\n<body><p><a href="/">This page is now the front page.</a></p></body>\n</html>\n`,
+  );
   fs.cpSync(fontDir, path.join(out, 'fonts'), { recursive: true });
   if (missing.length)
     warnings.push(
@@ -236,7 +242,7 @@ export function build(out, { staging = false, now = new Date() } = {}) {
           : `${page.title} | ${cfg.name}`;
     const other = page.alt && pages.find((q) => q.path === page.alt);
     if (page.alt && other?.alt !== page.path) throw new Error(`${page.file}: its translation does not point back`);
-    const data = [];
+    const data = landing ? [jsonLd(app)] : [];
     if (page.path !== '404.html')
       data.push(
         jsonLd({
@@ -266,13 +272,13 @@ export function build(out, { staging = false, now = new Date() } = {}) {
     const link = (to, text, extra = '') => `<a href="/${to}"${to === page.path ? ' aria-current="page"' : ''}${extra}>${text}</a>`;
     const nav = fr
       ? [
-          link('', 'Éditeur (en anglais)'),
+          link(EDITOR, 'Éditeur (en anglais)'),
           link('fr/confidentialite/', 'Confidentialité'),
           link('fr/conditions/', 'Conditions'),
           link('privacy/', 'English', ' lang="en" hreflang="en"'),
         ]
       : [
-          link('about/', 'About'),
+          link('', 'About'),
           link('privacy/', 'Privacy'),
           link('terms/', 'Terms'),
           link('accessibility/', 'Accessibility'),
@@ -280,7 +286,7 @@ export function build(out, { staging = false, now = new Date() } = {}) {
           link('fr/confidentialite/', 'Français', ' lang="fr" hreflang="fr-CA"'),
         ];
     write(
-      page.path.endsWith('/') ? `${page.path}index.html` : page.path,
+      !page.path || page.path.endsWith('/') ? `${page.path}index.html` : page.path,
       `<!DOCTYPE html>
 <html lang="${page.lang}">
 <head>
@@ -301,7 +307,7 @@ ${[
 </head>
 <body>
 <a class="skip" href="#main">${fr ? 'Aller au contenu' : 'Skip to content'}</a>
-<header class="bar"><a class="b" href="${fr ? '/' : '/about/'}"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path fill="#c8371e" d="M7 2h9a14 14 0 0 1 14 14v9a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z"/></svg>Draftboard</a>${fr ? '' : `<a href="/about/#questions">Questions</a><a class="src" href="${cfg.repo}">Source code</a>`}<a class="open" href="/">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></header>
+<header class="bar"><a class="b" href="/"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path fill="#c8371e" d="M7 2h9a14 14 0 0 1 14 14v9a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z"/></svg>Draftboard</a>${fr ? '' : `<a href="/#questions">Questions</a><a class="src" href="${cfg.repo}">Source code</a>`}<a class="open" href="/${EDITOR}">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></header>
 <main id="main">
 ${
   landing
@@ -311,7 +317,7 @@ ${
       : `<div class="wrap doc">\n<article>\n${inner.trim()}\n</article>\n<nav class="toc" aria-label="${fr ? 'Sur cette page' : 'On this page'}"><b>${fr ? 'Sur cette page' : 'On this page'}</b><ul>${sections.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('')}</ul></nav>\n</div>`
 }
 </main>
-<footer class="end"><div class="last"><h2>${fr ? 'La page est blanche. À vous de jouer.' : 'The page is blank. Go on.'}</h2><a class="cta" href="/">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></div><nav aria-label="${fr ? 'Pied de page' : 'Footer'}">${nav.join('')}</nav><small>© 2026 ${esc(cfg.maker)}. ${fr ? 'Logiciel libre sous licence AGPL-3.0.' : 'Open source under the AGPL-3.0 licence.'}</small></footer>
+<footer class="end"><div class="last"><h2>${fr ? 'La page est blanche. À vous de jouer.' : 'The page is blank. Go on.'}</h2><a class="cta" href="/${EDITOR}">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></div><nav aria-label="${fr ? 'Pied de page' : 'Footer'}">${nav.join('')}</nav><small>© 2026 ${esc(cfg.maker)}. ${fr ? 'Logiciel libre sous licence AGPL-3.0.' : 'Open source under the AGPL-3.0 licence.'}</small></footer>
 ${landing ? `<script>${MAT_JS}</script>\n` : ''}</body>
 </html>
 `,
@@ -319,7 +325,7 @@ ${landing ? `<script>${MAT_JS}</script>\n` : ''}</body>
   }
 
   // ---- files for browsers, search engines and answer engines ----
-  const listed = [{ path: '', lang: 'en' }, ...pages.filter((q) => !q.noindex)];
+  const listed = [...pages.filter((q) => !q.noindex), { path: EDITOR, lang: 'en' }];
   const day = now.toISOString().slice(0, 10);
   write(
     'sitemap.xml',
@@ -332,7 +338,7 @@ ${listed
           .map((x) => `<xhtml:link rel="alternate" hreflang="${x.lang}" href="${url(x.path)}"/>`)
           .join('')
       : '';
-    return `<url><loc>${url(q.path)}</loc><lastmod>${q.path ? cfg.updated : day}</lastmod>${alt}</url>`;
+    return `<url><loc>${url(q.path)}</loc><lastmod>${q.path === EDITOR ? day : cfg.updated}</lastmod>${alt}</url>`;
   })
   .join('\n')}
 </urlset>
@@ -351,11 +357,11 @@ ${listed
 
 > ${description}
 
-Made by ${cfg.maker}. Open source (AGPL-3.0). The editor at ${cfg.url} runs entirely in the browser, has no account, and sends nothing to a server.
+Made by ${cfg.maker}. Open source (AGPL-3.0). The editor at ${url(EDITOR)} runs entirely in the browser, has no account, and sends nothing to a server.
 
 ## Pages
 
-- [The editor](${cfg.url}): the app itself
+- [The editor](${url(EDITOR)}): the app itself
 ${pages
   .filter((q) => !q.noindex && q.lang === 'en')
   .map((q) => `- [${q.title}](${url(q.path)}): ${q.description}`)
@@ -374,7 +380,8 @@ ${[...about.body.matchAll(/<h3>(.*?)<\/h3>\n<p>(.*?)<\/p>/g)].map((q) => `**${pl
         name: EDITOR_TITLE,
         short_name: cfg.name,
         description,
-        start_url: '/',
+        id: '/', // unchanged from when the editor was at /, so an installed copy updates instead of becoming a second app
+        start_url: `/${EDITOR}`,
         scope: '/',
         display: 'standalone',
         background_color: '#e7e4df',

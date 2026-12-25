@@ -58,14 +58,14 @@ const visit = async (at, options) => {
 };
 
 test('the editor starts, works, and contacts nobody', async () => {
-  const { page, problems, asked } = await visit('/');
+  const { page, problems, asked } = await visit('/editor/');
   await page.waitForSelector('#boot', { state: 'detached' });
   await page.click('[data-tab=shapes]');
   await page.click('[data-sh="0"]');
   await page.click('.mwrap:has([data-m=about]) [data-menu]');
   await page.click('[data-m=about]');
   assert.deepEqual(await page.$$eval('#modal a[href^="/"]', (L) => L.map((a) => a.getAttribute('href'))), [
-    '/about/',
+    '/',
     '/privacy/',
     '/terms/',
     '/accessibility/',
@@ -74,7 +74,7 @@ test('the editor starts, works, and contacts nobody', async () => {
     [...asked].every(
       (p) =>
         p.startsWith('/fonts/') ||
-        ['/', '/favicon.ico', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'].includes(p),
+        ['/editor/', '/favicon.ico', '/icon-180.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest'].includes(p),
     ),
     [...asked].join(),
   );
@@ -82,7 +82,7 @@ test('the editor starts, works, and contacts nobody', async () => {
   await page.close();
 });
 test('the paper on the mat moves by mouse and by keyboard, snaps, and cannot be lost', async () => {
-  const { page, problems } = await visit('/about/', { viewport: { width: 1300, height: 900 } });
+  const { page, problems } = await visit('/', { viewport: { width: 1300, height: 900 } });
   const at = (c) => page.$eval(`.piece.${c}`, (e) => e.at);
   const b = await page.locator('.piece.poster').boundingBox();
   await page.mouse.move(b.x + 40, b.y + 40);
@@ -108,20 +108,42 @@ test('the paper on the mat moves by mouse and by keyboard, snaps, and cannot be 
   await page.close();
 });
 test('the About page is complete without its script', async () => {
-  const { page } = await visit('/about/', { javaScriptEnabled: false });
+  const { page } = await visit('/', { javaScriptEnabled: false });
   assert.equal(await page.isVisible('.hint'), false);
   assert.equal(await page.locator('.piece img').count(), 5);
   await page.close();
 });
+test('designs made when the editor was at / open at /editor/, one click from the front page', async () => {
+  const ctx = await browser.newContext();
+  const page = await ctx.newPage();
+  const saved = () => page.waitForFunction(() => document.querySelector('#savest').textContent === 'Saved');
+  // the site as it was: the editor at /
+  await page.route(`${base}/`, (r) =>
+    r.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(out, 'editor', 'index.html'), 'utf8') }),
+  );
+  await page.goto(`${base}/`);
+  await page.waitForSelector('#boot', { state: 'detached' });
+  await page.fill('#docname', 'Kept design');
+  await page.keyboard.press('Enter');
+  await saved();
+  await page.unroute(`${base}/`);
+  // the site as it is, reached from the front page's former address
+  await page.goto(`${base}/about/`);
+  await page.waitForURL(`${base}/`);
+  await page.click('.cta');
+  await page.waitForURL(`${base}/editor/`);
+  await page.waitForFunction(() => document.querySelector('#docname')?.value === 'Kept design');
+  await ctx.close();
+});
 test('no cookies are set', async () => {
   const ctx = await browser.newContext();
   const page = await ctx.newPage();
-  await page.goto(`${base}/`);
+  await page.goto(`${base}/editor/`);
   await page.waitForSelector('#boot', { state: 'detached' });
   assert.deepEqual(await ctx.cookies(), []);
   await ctx.close();
 });
-for (const at of ['/about/', '/privacy/', '/terms/', '/accessibility/', '/fr/confidentialite/', '/fr/conditions/', '/no-such-page'])
+for (const at of ['/', '/privacy/', '/terms/', '/accessibility/', '/fr/confidentialite/', '/fr/conditions/', '/no-such-page'])
   test(`${at} fits a phone, in light and dark, with readable text`, async () => {
     for (const colorScheme of ['light', 'dark']) {
       const { page, problems } = await visit(at, { viewport: { width: 320, height: 640 }, colorScheme });

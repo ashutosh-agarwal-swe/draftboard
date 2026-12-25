@@ -10,7 +10,7 @@ The editor is one file, `index.html`, with no build step and nothing to install.
 
 ![The Draftboard editor with a poster open: tools on the left, the page in the middle, settings on the right](site/static/editor.webp)
 
-**Try it:** the editor runs at [draftboard.screenside.ca](https://draftboard.screenside.ca). Designs made there are kept in your browser only. No hosted team server is offered; to share designs and edit them together, run your own (see [Sharing and live editing](#sharing-and-live-editing)).
+**Try it:** the editor runs at [draftboard.screenside.ca/editor](https://draftboard.screenside.ca/editor/). Designs made there are kept in your browser only. No hosted team server is offered; to share designs and edit them together, run your own (see [Sharing and live editing](#sharing-and-live-editing)).
 
 ## Contents
 

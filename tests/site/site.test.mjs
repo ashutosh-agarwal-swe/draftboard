@@ -22,6 +22,7 @@ before(() => {
   pages = fs
     .readdirSync(out, { recursive: true })
     .filter((f) => f.endsWith('.html'))
+    .filter((f) => !/^about\b/.test(f)) // only sends people on; tested below
     .map((f) => ['/' + f.replaceAll('\\', '/').replace(/index\.html$/, ''), fs.readFileSync(path.join(out, f), 'utf8')]);
 });
 after(() => fs.rmSync(path.dirname(out), { recursive: true, force: true }));
@@ -47,7 +48,7 @@ test('every page has its own title, description and heading, in sensible lengths
     titles.add(title);
     descriptions.add(description);
     assert.match(html, /<html lang="(en|fr-CA)">/);
-    if (at !== '/') assert.equal(html.match(/<h1[ >]/g).length, 1, at);
+    if (at !== '/editor/') assert.equal(html.match(/<h1[ >]/g).length, 1, at);
   }
   assert.equal(titles.size, pages.length);
   assert.equal(descriptions.size, pages.length);
@@ -73,12 +74,20 @@ test('canonical addresses, the site map and translations agree', () => {
   }
   assert.match(fs.readFileSync(path.join(out, 'robots.txt'), 'utf8'), /Allow: \/\n\nSitemap: https:/);
 });
+test('the front page introduces Draftboard and leads to the editor; its old address sends people on', () => {
+  const front = pages.find(([p]) => p === '/')[1];
+  assert.match(front, /<a class="cta" href="\/editor\/">Open the editor<\/a>/);
+  assert.match(fs.readFileSync(path.join(out, 'about', 'index.html'), 'utf8'), /http-equiv="refresh" content="0; url=\/"/);
+  const manifest = JSON.parse(fs.readFileSync(path.join(out, 'manifest.webmanifest'), 'utf8'));
+  assert.deepEqual([manifest.id, manifest.start_url], ['/', '/editor/']);
+});
 test('structured data is valid JSON and matches the page', () => {
   const read = (html) => [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
-  const app = read(head(pages.find(([p]) => p === '/')[1]))[0]['@graph'].find((x) => x['@type'] === 'WebApplication');
+  const app = read(head(pages.find(([p]) => p === '/editor/')[1]))[0]['@graph'].find((x) => x['@type'] === 'WebApplication');
   assert.equal(app.offers.price, '0');
+  assert.equal(app.url, `${cfg.url}editor/`);
   assert.equal(app.softwareVersion, made.version);
-  const about = pages.find(([p]) => p === '/about/')[1];
+  const about = pages.find(([p]) => p === '/')[1];
   const faq = read(about).find((x) => x['@type'] === 'FAQPage');
   assert.ok(faq.mainEntity.length >= 6);
   const text = about
@@ -103,7 +112,7 @@ test('link previews and icons exist, in the sizes they claim', () => {
 });
 test('no internal link is broken', () => {
   for (const [at, html] of pages) {
-    const area = at === '/' ? head(html) : html;
+    const area = at === '/editor/' ? head(html) : html;
     for (const [, to] of area.matchAll(/(?:href|src)="(\/[^"#?]*)/g)) assert.ok(fs.existsSync(fileFor(to)), `${at} links to ${to}`);
     assert.doesNotMatch(html.slice(0, 20000), /\{\{\w+\}\}(?![^<]*<\/(?:script|style))/, `${at} has an unfilled value`);
   }
@@ -113,7 +122,7 @@ test('each page allows only its own scripts and styles', () => {
     const csp = one(head(html), /http-equiv="Content-Security-Policy" content="([^"]+)"/g);
     assert.match(csp, /^default-src 'none'/);
     const sha = (s) => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`;
-    if (at === '/') {
+    if (at === '/editor/') {
       const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
       assert.ok(scripts.length >= 1);
       for (const s of scripts) assert.ok(csp.includes(sha(s[1])));
@@ -123,7 +132,7 @@ test('each page allows only its own scripts and styles', () => {
     } else {
       assert.ok(csp.includes(sha(/<style>([\s\S]*?)<\/style>/.exec(html)[1])));
       const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-      assert.equal(scripts.length, at === '/about/' ? 1 : 0, 'only the mat on the About page moves');
+      assert.equal(scripts.length, at === '/' ? 1 : 0, 'only the mat on the front page moves');
       for (const x of scripts) assert.ok(csp.includes(sha(x[1])));
       assert.doesNotMatch(csp, /https?:/);
     }
@@ -152,8 +161,8 @@ test('the fonts the pages use are served from here, with their licences', () => 
 });
 test('every section in a contents list exists', () => {
   for (const [at, html] of pages)
-    for (const [, id] of html.matchAll(/href="(?:\/about\/)?#([\w-]+)"/g))
-      if (at !== '/' && (id !== 'questions' || at === '/about/')) assert.ok(html.includes(`id="${id}"`), `${at} #${id}`);
+    for (const [, id] of html.matchAll(/href="\/?#([\w-]+)"/g))
+      if (at !== '/editor/' && (id !== 'questions' || at === '/')) assert.ok(html.includes(`id="${id}"`), `${at} #${id}`);
 });
 test('French pages: plain section addresses, spaces that cannot break, and menu names marked as English', () => {
   for (const at of ['/fr/confidentialite/', '/fr/conditions/']) {
@@ -170,7 +179,7 @@ test('a staging copy is kept out of search results', () => {
   const dir = path.join(path.dirname(out), 'staging');
   build(dir, { staging: true });
   assert.match(fs.readFileSync(path.join(dir, 'robots.txt'), 'utf8'), /Disallow: \/$/m);
-  for (const p of ['index.html', 'about/index.html']) assert.match(head(fs.readFileSync(path.join(dir, p), 'utf8')), /noindex/);
+  for (const p of ['index.html', 'editor/index.html']) assert.match(head(fs.readFileSync(path.join(dir, p), 'utf8')), /noindex/);
 });
 test('the build never empties a folder it did not make', () => {
   const dir = path.join(path.dirname(out), 'mine');
@@ -194,7 +203,7 @@ test('the live check passes a good copy and names what is wrong with a bad one',
     const ok = fs.existsSync(file) && !(broken && q.url === '/privacy/');
     r.statusCode = ok ? 200 : 404;
     let body = fs.readFileSync(ok ? file : fileFor('/404.html'));
-    if (broken && q.url === '/') body = Buffer.from(body.toString().replace('Content-Security-Policy', 'x'));
+    if (broken && q.url === '/editor/') body = Buffer.from(body.toString().replace('Content-Security-Policy', 'x'));
     r.end(body);
   });
   await new Promise((r) => s.listen(0, '127.0.0.1', r));

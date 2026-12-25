@@ -2035,7 +2035,7 @@
           min-height: 0;
           padding: 0;
           border-radius: 50%;
-          border: 1px solid rgba(0, 0, 0, 0.2);
+          border: 1px solid light-dark(rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.45)); /* so dark colours show on dark panels, and white on white */
         }
         .cw {
           display: flex;
@@ -21695,7 +21695,7 @@ addEventListener('resize', fit); fit();
                 ['Terms', backend.links?.terms],
               ]
             : [
-                ['What it does', SITE + 'about/'],
+                ['What it does', SITE],
                 ['Privacy', SITE + 'privacy/'],
                 ['Terms', SITE + 'terms/'],
                 ['Accessibility', SITE + 'accessibility/'],
