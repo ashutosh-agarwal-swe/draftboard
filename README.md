@@ -330,7 +330,7 @@ The workflow in `.github/workflows/pages.yml` runs the checks, publishes the edi
 - scripts are allowed only by the SHA-256 hashes of the editor's own scripts, worked out from the file on every run;
 - `connect-src 'none'`: there's no server, and the editor makes no network requests at all.
 
-It also adds the pages in `site/pages` (about, privacy, terms, accessibility, and French versions of the legal ones), a 404 page, icons, link previews, structured data, `sitemap.xml`, `robots.txt`, `llms.txt` and `security.txt`. **If you host your own copy, change `site/site.json` and rewrite the legal pages:** they speak for Screenside Signals.
+It also adds the pages in `site/pages` (the front page, privacy, terms and accessibility, each in English and French), a 404 page, icons, link previews, structured data, `sitemap.xml`, `robots.txt`, `llms.txt` and `security.txt`. **If you host your own copy, change `site/site.json` and rewrite the legal pages:** they speak for Screenside Signals.
 
 **Fonts.** Each publish first downloads the 12 fonts in the editor's list with `scripts/fetch-fonts.mjs` and serves them from the site itself, so visitors never contact Google. If that download fails, the site is still published, with the three fonts kept in `site/fonts` and similar ones from each visitor's computer for the rest. For a team server, run the script once: it then serves the fonts too.
 

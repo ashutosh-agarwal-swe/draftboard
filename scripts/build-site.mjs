@@ -242,8 +242,9 @@ export function build(out, { staging = false, now = new Date() } = {}) {
         : `${page.title} | ${cfg.name}`.length > 65
           ? page.title
           : `${page.title} | ${cfg.name}`;
-    const other = page.alt && pages.find((q) => q.path === page.alt);
-    if (page.alt && other?.alt !== page.path) throw new Error(`${page.file}: its translation does not point back`);
+    const other = page.alt === undefined ? undefined : pages.find((q) => q.path === page.alt);
+    if (other === undefined && page.alt !== undefined) throw new Error(`${page.file}: its translation is missing`);
+    if (other && other.alt !== page.path) throw new Error(`${page.file}: its translation does not point back`);
     const data = landing ? [jsonLd(app)] : [];
     if (page.path !== '404.html')
       data.push(
@@ -274,10 +275,11 @@ export function build(out, { staging = false, now = new Date() } = {}) {
     const link = (to, text, extra = '') => `<a href="/${to}"${to === page.path ? ' aria-current="page"' : ''}${extra}>${text}</a>`;
     const nav = fr
       ? [
-          link(EDITOR, 'Éditeur (en anglais)'),
+          link('fr/', 'À propos'),
           link('fr/confidentialite/', 'Confidentialité'),
           link('fr/conditions/', 'Conditions'),
-          link('privacy/', 'English', ' lang="en" hreflang="en"'),
+          link('fr/accessibilite/', 'Accessibilité'),
+          `<a href="${cfg.repo}">Code source</a>`,
         ]
       : [
           link('', 'About'),
@@ -285,8 +287,12 @@ export function build(out, { staging = false, now = new Date() } = {}) {
           link('terms/', 'Terms'),
           link('accessibility/', 'Accessibility'),
           `<a href="${cfg.repo}">Source code</a>`,
-          link('fr/confidentialite/', 'Français', ' lang="fr" hreflang="fr-CA"'),
         ];
+    // The same page in the other language, at the top and bottom of every page
+    const swap = other
+      ? link(other.path, fr ? 'English' : 'Français', fr ? ' lang="en" hreflang="en"' : ' lang="fr-CA" hreflang="fr-CA"')
+      : '';
+    if (swap) nav.push(swap);
     write(
       !page.path || page.path.endsWith('/') ? `${page.path}index.html` : page.path,
       `<!DOCTYPE html>
@@ -309,7 +315,7 @@ ${[
 </head>
 <body>
 <a class="skip" href="#main">${fr ? 'Aller au contenu' : 'Skip to content'}</a>
-<header class="bar"><a class="b" href="/"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path fill="#c8371e" d="M7 2h9a14 14 0 0 1 14 14v9a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z"/></svg>Draftboard</a>${fr ? '' : `<a href="/#questions">Questions</a><a class="src" href="${cfg.repo}">Source code</a>`}<a class="open" href="/${EDITOR}">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></header>
+<header class="bar"><a class="b" href="${fr ? '/fr/' : '/'}"><svg width="24" height="24" viewBox="0 0 32 32" aria-hidden="true"><path fill="#c8371e" d="M7 2h9a14 14 0 0 1 14 14v9a5 5 0 0 1-5 5H7a5 5 0 0 1-5-5V7a5 5 0 0 1 5-5z"/></svg>Draftboard</a><a class="src" href="${fr ? '/fr/' : '/'}#questions">Questions</a><a class="src" href="${cfg.repo}">${fr ? 'Code source' : 'Source code'}</a>${swap}<a class="open" href="/${EDITOR}">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></header>
 <main id="main">
 ${
   landing
@@ -335,11 +341,12 @@ ${landing ? `<script>${MAT_JS}</script>\n` : ''}</body>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${listed
   .map((q) => {
-    const alt = q.alt
-      ? [q, listed.find((x) => x.path === q.alt)]
-          .map((x) => `<xhtml:link rel="alternate" hreflang="${x.lang}" href="${url(x.path)}"/>`)
-          .join('')
-      : '';
+    const alt =
+      q.alt !== undefined
+        ? [q, listed.find((x) => x.path === q.alt)]
+            .map((x) => `<xhtml:link rel="alternate" hreflang="${x.lang}" href="${url(x.path)}"/>`)
+            .join('')
+        : '';
     return `<url><loc>${url(q.path)}</loc><lastmod>${q.path === EDITOR ? day : cfg.updated}</lastmod>${alt}</url>`;
   })
   .join('\n')}
@@ -352,7 +359,7 @@ ${listed
       ? 'User-agent: *\nDisallow: /\n'
       : `# Search engines and answer engines are welcome.\nUser-agent: *\nAllow: /\n\nSitemap: ${url('sitemap.xml')}\n`,
   );
-  const about = pages.find((q) => q.faq);
+  const about = pages.find((q) => q.faq && q.lang === 'en');
   write(
     'llms.txt',
     `# ${cfg.name}

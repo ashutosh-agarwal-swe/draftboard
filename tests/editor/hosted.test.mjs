@@ -143,7 +143,17 @@ test('no cookies are set', async () => {
   assert.deepEqual(await ctx.cookies(), []);
   await ctx.close();
 });
-for (const at of ['/', '/privacy/', '/terms/', '/accessibility/', '/fr/confidentialite/', '/fr/conditions/', '/no-such-page'])
+for (const at of [
+  '/',
+  '/privacy/',
+  '/terms/',
+  '/accessibility/',
+  '/fr/',
+  '/fr/accessibilite/',
+  '/fr/confidentialite/',
+  '/fr/conditions/',
+  '/no-such-page',
+])
   test(`${at} fits a phone, in light and dark, with readable text`, async () => {
     for (const colorScheme of ['light', 'dark']) {
       const { page, problems } = await visit(at, { viewport: { width: 320, height: 640 }, colorScheme });

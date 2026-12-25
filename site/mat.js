@@ -32,7 +32,10 @@
     p.at = [0, 0];
     p.tabIndex = 0;
     p.setAttribute('role', 'button');
-    p.setAttribute('aria-label', `${p.querySelector('img').alt}. Arrow keys move it.`);
+    p.setAttribute(
+      'aria-label',
+      `${p.querySelector('img').alt}. ${document.documentElement.lang === 'en' ? 'Arrow keys move it.' : 'Se déplace avec les flèches.'}`,
+    );
     p.addEventListener('focus', () => p.matches(':focus-visible') && pick(p));
     p.addEventListener('keydown', (e) => {
       const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];

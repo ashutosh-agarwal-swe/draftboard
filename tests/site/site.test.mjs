@@ -36,7 +36,7 @@ const one = (html, re) => {
 const fileFor = (p) => path.join(out, p.endsWith('/') ? `${p}index.html` : p);
 
 test('every page has its own title, description and heading, in sensible lengths', () => {
-  assert.equal(pages.length, 8);
+  assert.equal(pages.length, 10);
   const titles = new Set();
   const descriptions = new Set();
   for (const [at, html] of pages) {
@@ -87,14 +87,14 @@ test('structured data is valid JSON and matches the page', () => {
   assert.equal(app.offers.price, '0');
   assert.equal(app.url, `${cfg.url}editor/`);
   assert.equal(app.softwareVersion, made.version);
-  const about = pages.find(([p]) => p === '/')[1];
-  const faq = read(about).find((x) => x['@type'] === 'FAQPage');
-  assert.ok(faq.mainEntity.length >= 6);
-  const text = about
-    .slice(about.indexOf('<main'))
-    .replace(/<[^>]+>/g, '')
-    .replace(/\s+/g, ' ');
-  for (const q of faq.mainEntity) assert.ok(text.includes(q.name) && text.includes(q.acceptedAnswer.text), q.name);
+  const plain = (s) => s.replace(/<[^>]+>/g, '').replace(/(\s|&nbsp;|\u00a0)+/g, ' ');
+  for (const at of ['/', '/fr/']) {
+    const front = pages.find(([p]) => p === at)[1];
+    const faq = read(front).find((x) => x['@type'] === 'FAQPage');
+    assert.ok(faq.mainEntity.length >= 6);
+    const text = plain(front.slice(front.indexOf('<main')));
+    for (const q of faq.mainEntity) assert.ok(text.includes(plain(q.name)) && text.includes(plain(q.acceptedAnswer.text)), q.name);
+  }
 });
 test('link previews and icons exist, in the sizes they claim', () => {
   const size = (f) => {
@@ -132,7 +132,7 @@ test('each page allows only its own scripts and styles', () => {
     } else {
       assert.ok(csp.includes(sha(/<style>([\s\S]*?)<\/style>/.exec(html)[1])));
       const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-      assert.equal(scripts.length, at === '/' ? 1 : 0, 'only the mat on the front page moves');
+      assert.equal(scripts.length, at === '/' || at === '/fr/' ? 1 : 0, 'only the mat on the front pages moves');
       for (const x of scripts) assert.ok(csp.includes(sha(x[1])));
       assert.doesNotMatch(csp, /https?:/);
     }
@@ -170,6 +170,21 @@ test('the terms put the notice to Quebec consumers right before each clause it i
     clauses.forEach((c, i) => assert.ok(found[i][2].startsWith(c), `${at}: ${c}`));
   }
 });
+test('every page is in both languages, says the same number of things in each, and links to the other', () => {
+  const shape = (html) =>
+    [...html.slice(html.indexOf('<main'), html.indexOf('</main>')).matchAll(/<(h1|h2|h3|p|li|dt|dd|img|pre)[ >]/g)].map((m) => m[1]).join();
+  for (const [en, fr] of [
+    ['/', '/fr/'],
+    ['/privacy/', '/fr/confidentialite/'],
+    ['/terms/', '/fr/conditions/'],
+    ['/accessibility/', '/fr/accessibilite/'],
+  ]) {
+    const [a, b] = [en, fr].map((p) => pages.find(([x]) => x === p)[1]);
+    assert.equal(shape(a), shape(b), `${en} and ${fr}`);
+    assert.equal(a.match(new RegExp(`href="${fr}"[^>]*>Français<`, 'g')).length, 2, en);
+    assert.equal(b.match(new RegExp(`href="${en}"[^>]*>English<`, 'g')).length, 2, fr);
+  }
+});
 test('the fonts the pages use are served from here, with their licences', () => {
   const css = fs.readFileSync(path.join(out, 'fonts', 'fonts.css'), 'utf8');
   assert.match(css, /font-family: 'Archivo Black'/);
@@ -184,10 +199,11 @@ test('every section in a contents list exists', () => {
       if (at !== '/editor/' && (id !== 'questions' || at === '/')) assert.ok(html.includes(`id="${id}"`), `${at} #${id}`);
 });
 test('French pages: plain section addresses, spaces that cannot break, and menu names marked as English', () => {
-  for (const at of ['/fr/confidentialite/', '/fr/conditions/']) {
+  for (const at of ['/fr/', '/fr/accessibilite/', '/fr/confidentialite/', '/fr/conditions/']) {
     const html = pages.find(([p]) => p === at)[1];
     for (const [, id] of html.matchAll(/<h2 id="([^"]+)"/g)) assert.match(id, /^[a-z]+(-[a-z]+)*$/, id);
-    assert.doesNotMatch(html.slice(html.indexOf('<main')).replace(/<[^>]+>/g, ''), / [:?!]/);
+    const words = html.slice(html.indexOf('<main'), html.indexOf('</footer>')).replace(/<[^>]+>/g, '');
+    assert.doesNotMatch(words, / [:?!]/);
     assert.doesNotMatch(one(head(html), /<meta name="description" content="([^"]+)"/g), / [:?!]/);
   }
   const privacy = pages.find(([p]) => p === '/fr/confidentialite/')[1];

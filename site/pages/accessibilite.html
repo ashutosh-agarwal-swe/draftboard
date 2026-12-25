@@ -1,0 +1,34 @@
+<!--{"path":"fr/accessibilite/","lang":"fr-CA","alt":"accessibility/","title":"Accessibilité","description":"Comment utiliser Draftboard au clavier ou avec un lecteur d'écran, ce qui ne fonctionne pas encore et comment nous signaler un problème."}-->
+<h1>Accessibilité</h1>
+<p class="lead">Nous voulons que tout le monde puisse créer au clavier, avec un lecteur d'écran, à l'aide du zoom ou au toucher. La majeure partie de l'éditeur le permet. Certaines parties ne le permettent pas encore; elles sont indiquées plus bas.</p>
+<p class="meta">Dernière mise à jour : {{updated}}.</p>
+
+<h2>Notre objectif</h2>
+<p>Nous visons le niveau AA des Règles pour l'accessibilité des contenus Web (WCAG) 2.2. Des vérifications automatiques ont lieu à chaque modification : noms et rôles, focus au clavier, contraste du texte dans les deux thèmes, taille des cibles et mise en page à 320 pixels de largeur. Aucune évaluation officielle n'a encore été faite avec des personnes qui utilisent chaque jour des technologies d'assistance. Nous ne prétendons donc pas être entièrement conformes.</p>
+
+<h2>Utiliser le clavier</h2>
+<ul>
+<li><b>Tab</b>, sur la page, parcourt les éléments dans l'ordre, et Entrée permet de modifier l'élément sélectionné.</li>
+<li><b>Les flèches</b> déplacent l'élément sélectionné. Maintenez la touche Maj enfoncée pour avancer plus vite.</li>
+<li><b>La position, la taille et la rotation</b> peuvent être tapées dans le panneau de droite; rien n'y exige de faire glisser un élément.</li>
+<li><b>Ctrl+K</b> (Cmd+K sur un Mac) trouve toute commande par son nom, en anglais.</li>
+<li><b>?</b> affiche tous les raccourcis.</li>
+</ul>
+
+<h2>Faire des créations accessibles</h2>
+<ul>
+<li><b lang="en">Check design</b>, dans le menu <i lang="en">File</i>, repère les contrastes faibles, les petits caractères et les textes de remplacement manquants.</li>
+<li><b lang="en">Colour-blindness preview</b>, dans le menu <i lang="en">View</i>, montre la page telle que la voient les personnes daltoniennes.</li>
+<li>Le texte de remplacement est inclus dans les exportations HTML, SVG, PowerPoint et Markdown.</li>
+</ul>
+
+<h2>Ce qui ne fonctionne pas encore</h2>
+<ul>
+<li>Le dessin à main levée, l'outil plume et la zone de signature exigent une souris, un doigt ou un stylet. Les formes de l'onglet <i lang="en">Elements</i> et les fichiers SVG peuvent être ajoutés sans eux.</li>
+<li>Pour tracer un connecteur sur la page, il faut le faire glisser. Ce n'est pas nécessaire pour créer un diagramme à partir d'un texte.</li>
+<li>Les PDF exportés contiennent du texte qu'on peut rechercher, mais aucune balise pour les titres, l'ordre de lecture ou le texte de remplacement. Si un document doit être accessible, exportez-le plutôt en HTML ou en PowerPoint.</li>
+<li>L'éditeur est en anglais seulement. Les pages de ce site sont aussi en français.</li>
+</ul>
+
+<h2>Signaler un problème</h2>
+<p>Écrivez à <a href="mailto:{{email}}">{{email}}</a> ou <a href="{{repo}}/issues">ouvrez un signalement sur GitHub</a>. Dites-nous ce que vous vouliez faire, ainsi que le navigateur et la technologie d'assistance que vous utilisez. Si vous avez besoin de cette information dans un autre format, demandez-le-nous. Nous visons à répondre dans les 7 jours.</p>
