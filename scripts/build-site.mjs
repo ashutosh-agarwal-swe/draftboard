@@ -208,6 +208,8 @@ export function build(out, { staging = false, now = new Date() } = {}) {
     const name = cfg.owner ? `${cfg.owner}, ${fr ? 'faisant affaire sous le nom de' : 'doing business as'} ${cfg.maker}` : cfg.maker;
     const who = [name, fr ? cfg.aboutFr : cfg.about].filter(Boolean).join(', ');
     const law = fr ? cfg.governingLawFr : cfg.governingLaw;
+    // Quebec's Consumer Protection Act, s. 19.1: a clause that can't apply there comes right after a prominent notice saying so.
+    const notice = fr ? cfg.governingLawNoticeFr : cfg.governingLawNotice;
     const values = {
       updated: date,
       host,
@@ -215,7 +217,7 @@ export function build(out, { staging = false, now = new Date() } = {}) {
       repo: cfg.repo,
       maker: cfg.maker,
       operator: fr ? `Le site est exploité par ${who}.` : `The site is run by ${who}.`,
-      law: law ? `<h2>${fr ? 'Droit applicable' : 'Governing law'}</h2>\n<p>${esc(law)}</p>` : '',
+      law: law ? `<h2>${fr ? 'Droit applicable' : 'Governing law'}</h2>\n<p>${notice ? `<b>${esc(notice)}</b> ` : ''}${esc(law)}</p>` : '',
     };
     const body = page.body.replace(/\{\{(\w+)\}\}/g, (all, k) => {
       if (!(k in values)) throw new Error(`${page.file}: unknown ${all}`);

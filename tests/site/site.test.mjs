@@ -151,6 +151,25 @@ test('the legal pages exist in both languages and say how to reach us', () => {
     );
   }
 });
+test('the terms put the notice to Quebec consumers right before each clause it is about', () => {
+  for (const [at, notice, clauses] of [
+    [
+      '/terms/',
+      'If you are a consumer in Quebec, ',
+      ['The editor is free and provided as it is', 'As far as the law allows', 'These terms are governed by'],
+    ],
+    [
+      '/fr/conditions/',
+      'Si vous êtes un consommateur au Québec, ',
+      ["L'éditeur est gratuit et fourni tel quel", 'Dans la mesure permise par la loi', 'Les présentes conditions sont régies'],
+    ],
+  ]) {
+    const html = pages.find(([p]) => p === at)[1].replaceAll('&#39;', "'");
+    const found = [...html.matchAll(/<p><b>([^<]+)<\/b> ([^<]+)/g)].filter((m) => m[1].startsWith(notice));
+    assert.equal(found.length, clauses.length, at);
+    clauses.forEach((c, i) => assert.ok(found[i][2].startsWith(c), `${at}: ${c}`));
+  }
+});
 test('the fonts the pages use are served from here, with their licences', () => {
   const css = fs.readFileSync(path.join(out, 'fonts', 'fonts.css'), 'utf8');
   assert.match(css, /font-family: 'Archivo Black'/);
