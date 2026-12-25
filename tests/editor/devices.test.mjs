@@ -167,8 +167,11 @@ describe('connections', () => {
     await p.click('[data-sh="0"]');
     await p.ev('saveNow()');
     await p.waitForFunction(() => document.querySelector('#savest').textContent === 'Saved');
-    const [d] = await Promise.all([p.waitForEvent('download'), p.ev(`(MENU.pdf(), 0)`)]);
-    assert.match(d.suggestedFilename(), /\.pdf$/);
+    // Playwright's offline mode for WebKit also blocks downloads that never touch the network, so there it checks up to that point.
+    if (BROWSER !== 'webkit') {
+      const [d] = await Promise.all([p.waitForEvent('download'), p.ev(`(MENU.pdf(), 0)`)]);
+      assert.match(d.suggestedFilename(), /\.pdf$/);
+    }
     await p.done();
   });
   test('it starts quickly', async () => {

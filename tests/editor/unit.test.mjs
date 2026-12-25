@@ -64,12 +64,13 @@ test('zip files can be read back, byte for byte', async () => {
     [['é.txt', 'b.bin'], 'héllo', [0, 255, 3]],
   );
 });
-// Area of the result, measured from pixels, against the area worked out by hand.
+// Area of the result, measured from pixels, against the area worked out by hand. Browsers soften curved edges a little
+// differently, so it allows 1 %.
 const area = (kind, shapes) =>
   ev(
     `(() => { loadDoc(newDoc(800, 800)); const S = ${shapes}; els().push(...S); sel = S.map(e => e.id); done(); combineSel('${kind}'); const e = els()[els().length - 1], c = pageCanvas({ ...page(), els: [{ ...e, fill: '#000000', sw: 0 }] }, 1, { transparent: true }), d = c.getContext('2d').getImageData(0, 0, 800, 800).data; let a = 0; for (let i = 3; i < d.length; i += 4) a += d[i] / 255; return { a, n: els().length, nodes: (e.nodes || []).length, type: e.type }; })()`,
   );
-const near = (got, want, what) => assert.ok(Math.abs(got - want) < Math.max(12, want * 0.004), `${what}: ${got} should be about ${want}`);
+const near = (got, want, what) => assert.ok(Math.abs(got - want) < Math.max(12, want * 0.01), `${what}: ${got} should be about ${want}`);
 test('combining shapes gives the right areas, and keeps curves as curves', async () => {
   const sq = `[mk('rect', { x: 100, y: 100, w: 200, h: 200 }), mk('rect', { x: 200, y: 200, w: 200, h: 200 })]`;
   for (const [k, want] of [

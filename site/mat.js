@@ -14,16 +14,15 @@
     for (const q of pieces) q.classList.toggle('on', q === p);
     p.style.zIndex = ++top;
   };
-  // Keeps at least part of every piece on the mat, so none can be lost.
+  // Keeps at least part of every piece on the mat, so none can be lost. It measures where the piece was laid out, not where
+  // it is drawn: while a piece glides to its new place, the two differ, and a held arrow key would carry it off the mat.
   const keep = (p, x, y) => {
-    const m = mat.getBoundingClientRect();
-    const r = p.getBoundingClientRect();
-    const left = r.left - p.at[0];
-    const up = r.top - p.at[1];
     const e = 60;
+    const left = p.offsetParent.offsetLeft + p.offsetLeft;
+    const up = p.offsetParent.offsetTop + p.offsetTop;
     return [
-      Math.min(Math.max(x, m.left - left - r.width + e), m.right - left - e),
-      Math.min(Math.max(y, m.top - up - r.height + e), m.bottom - up - e),
+      Math.min(Math.max(x, e - left - p.offsetWidth), mat.clientWidth - left - e),
+      Math.min(Math.max(y, e - up - p.offsetHeight), mat.clientHeight - up - e),
     ];
   };
   const snap = (v) => Math.round(v / SNAP) * SNAP;

@@ -120,6 +120,13 @@ test('a failing start offers a way out, with the designs still safe', async () =
   ]);
   await q.done();
 });
+test('one Esc ends a full-screen show, even when the browser keeps the key for itself', async () => {
+  await p.click('#b-present');
+  await p.waitForFunction(() => document.fullscreenElement?.id === 'present');
+  await p.evaluate(() => document.exitFullscreen()); // what a browser does with Esc
+  await p.waitForSelector('#present', { state: 'hidden', timeout: 3000 });
+  assert.equal(await p.evaluate(() => document.querySelector('main').inert), false);
+});
 test('leaving Present at once does not leave the browser in full screen on nothing', async () => {
   await p.click('#docname'); // full screen is only allowed just after a real click
   await p.ev('(startPresent(), endPresent())');

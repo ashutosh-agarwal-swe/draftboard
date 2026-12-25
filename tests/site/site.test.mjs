@@ -226,4 +226,9 @@ test('fetched fonts are pointed at this site, in the wanted alphabets only', () 
   assert.match(r.css, /url\(\/fonts\/ibm-plex-mono-latin-[0-9a-f]{8}\.woff2\)/);
   assert.doesNotMatch(r.css, /gstatic/);
   assert.throws(() => localise('nothing'));
+  // Google's other kind of address, with the font named in a query
+  const kit = localise(face('latin', 'a').replace(/url\([^)]*\)/, 'url(https://fonts.gstatic.com/l/font?kit=AbC_-9&skey=1f&v=v21)'));
+  assert.equal([...kit.files.keys()][0], 'https://fonts.gstatic.com/l/font?kit=AbC_-9&skey=1f&v=v21');
+  assert.doesNotMatch(kit.css, /gstatic/);
+  assert.throws(() => localise(face('latin', 'a').replace('fonts.gstatic.com', 'example.com')), /can't read[^]*example\.com/);
 });

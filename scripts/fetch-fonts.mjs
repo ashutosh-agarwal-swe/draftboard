@@ -13,8 +13,10 @@ import { fileURLToPath } from 'node:url';
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = path.join(ROOT, 'fonts');
 const SUBSETS = ['latin', 'latin-ext']; // add cyrillic, greek or vietnamese here if you need them
-// Google sends woff2 only to browsers it knows.
-const AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36';
+// Google decides what to send from the browser's name. All of these get woff2, but not always at the same kind of address.
+const AGENTS = ['X11; Linux x86_64', 'Macintosh; Intel Mac OS X 10_15_7', 'Windows NT 10.0; Win64; x64'].map(
+  (os) => `Mozilla/5.0 (${os}) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36`,
+);
 
 // The style sheet lists each file after a comment naming its subset. Keeps the wanted subsets, and points them at local files.
 export function localise(css, subsets = SUBSETS) {
@@ -22,9 +24,9 @@ export function localise(css, subsets = SUBSETS) {
   const files = new Map();
   for (const [, subset, face] of css.matchAll(/\/\* ([\w-]+) \*\/\s*(@font-face \{[^}]*\})/g)) {
     if (!subsets.includes(subset)) continue;
-    const family = /font-family: '([^']+)'/.exec(face)?.[1];
-    const url = /url\((https:\/\/fonts\.gstatic\.com\/[\w./-]+\.woff2)\)/.exec(face)?.[1];
-    if (!family || !url) throw new Error('Google changed the format of its style sheet; nothing was saved');
+    const family = /font-family: ['"]?([^;'"]+)/.exec(face)?.[1];
+    const url = /url\(['"]?(https:\/\/fonts\.gstatic\.com\/[^\s'")]+)['"]?\) format\(['"]woff2['"]\)/.exec(face)?.[1];
+    if (!family || !url) throw new Error(`Google's style sheet has a font this script can't read:\n${face}`);
     // Variable fonts use one file for every weight, so the file is named after its address.
     if (!files.has(url))
       files.set(url, {
@@ -37,17 +39,31 @@ export function localise(css, subsets = SUBSETS) {
   return { css: `${faces.join('\n')}\n`, files };
 }
 
-async function get(url, kind) {
-  const r = await fetch(url, { headers: { 'user-agent': AGENT }, signal: AbortSignal.timeout(30000) });
+async function get(url, { text = false, agent = AGENTS[0] } = {}) {
+  const r = await fetch(url, { headers: { 'user-agent': agent }, signal: AbortSignal.timeout(30000) });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
-  return kind === 'text' ? r.text() : Buffer.from(await r.arrayBuffer());
+  return text ? r.text() : Buffer.from(await r.arrayBuffer());
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const head = fs.readFileSync(path.join(ROOT, 'index.html'), 'utf8').split('<script>')[0];
   const sheet = /href="(https:\/\/fonts\.googleapis\.com\/css2\?[^"]+)"/.exec(head)?.[1].replace(/&amp;/g, '&');
   if (!sheet) throw new Error('index.html has no Google Fonts link');
-  const { css, files } = localise(await get(sheet, 'text'));
+  const wanted = [...sheet.matchAll(/family=([^:&]+)/g)].map((m) => m[1].replace(/\+/g, ' '));
+  let found;
+  for (const agent of AGENTS) {
+    try {
+      found = localise(await get(sheet, { text: true, agent }));
+      const missing = wanted.filter((f) => ![...found.files.values()].some((x) => x.family === f));
+      if (missing.length) throw new Error(`Google's style sheet leaves out ${missing.join(', ')}`);
+      break;
+    } catch (e) {
+      console.error(`As ${/\((.*?)[;)]/.exec(agent)[1]}: ${e.message}`);
+      found = null;
+    }
+  }
+  if (!found) throw new Error('nothing was saved');
+  const { css, files } = found;
   const got = [];
   for (const [url, { name }] of files) {
     const data = await get(url);
@@ -57,7 +73,11 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const licences = [];
   for (const family of new Set([...files.values()].map((f) => f.family))) {
     const dir = family.toLowerCase().replace(/ /g, '');
-    licences.push([`OFL-${dir}.txt`, await get(`https://raw.githubusercontent.com/google/fonts/main/ofl/${dir}/OFL.txt`)]);
+    try {
+      licences.push([`OFL-${dir}.txt`, await get(`https://raw.githubusercontent.com/google/fonts/main/ofl/${dir}/OFL.txt`)]);
+    } catch (e) {
+      console.warn(`${process.env.GITHUB_ACTIONS ? '::warning::' : ''}No licence file for ${family} (${e.message}). Add it by hand.`);
+    }
   }
   // Nothing is written until everything has arrived.
   fs.rmSync(OUT, { recursive: true, force: true });

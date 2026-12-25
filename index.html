@@ -16438,11 +16438,16 @@ addEventListener('resize', fit); fit();
           },
           { passive: false },
         );
+        // Drawn in the next frame: changing sizes inside the observer makes browsers report a "loop" error, Safari above all.
+        let vpFrame = 0;
         const vpObs = new ResizeObserver(() => {
-          if (fit && doc) {
-            fitZoom();
-            render();
-          }
+          cancelAnimationFrame(vpFrame);
+          vpFrame = requestAnimationFrame(() => {
+            if (fit && doc) {
+              fitZoom();
+              render();
+            }
+          });
         });
         vpObs.observe(vp);
 
@@ -18110,7 +18115,11 @@ addEventListener('resize', fit); fit();
         document.addEventListener('fullscreenchange', () => {
           // Full screen opens a moment after it is asked for. If presenting has ended by then, leave it, or the screen stays blank.
           if (document.fullscreenElement && $('#present').hidden) return document.exitFullscreen?.().catch(() => {});
-          if (!document.fullscreenElement && !$('#present').hidden) showSlide();
+          if (document.fullscreenElement || $('#present').hidden) return;
+          // Browsers keep the first Esc for themselves, to leave full screen, so that has to end the show too. Opening the
+          // presenter view also leaves full screen; then the show goes on in the window.
+          if (presWin && !presWin.closed) showSlide();
+          else endPresent();
         });
 
         // ---------- storage (IndexedDB in this browser) ----------

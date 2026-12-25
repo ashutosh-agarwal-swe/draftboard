@@ -134,6 +134,11 @@ for (const colorScheme of ['light', 'dark']) {
       'check',
     ]) {
       await q.ev(`(MENU.${m}(), 0)`);
+      if (m === 'video' && !(await q.ev('videoTypes().length'))) {
+        // Playwright's WebKit can't record video; Safari can. Without it, the editor says so instead of opening a dialog.
+        await q.waitForFunction(() => /can't record video/.test(document.querySelector('#toast').textContent));
+        continue;
+      }
       await q.waitForSelector('#modal .dlg');
       assert.deepEqual(await q.evaluate(audit), clean, m);
       await q.keyboard.press('Escape');

@@ -94,7 +94,14 @@ test('the paper on the mat moves by mouse and by keyboard, snaps, and cannot be 
   await page.keyboard.press('ArrowLeft');
   assert.deepEqual(await at('card'), [-20, 0]);
   assert.equal(await page.locator('.piece.on').count(), 1);
-  for (let i = 0; i < 150; i++) await page.keyboard.press('ArrowLeft');
+  // A held key repeats faster than the piece glides, so all of these arrive while it is still moving.
+  await page.evaluate(async () => {
+    for (let i = 0; i < 150; i++) {
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true }));
+      if (i % 10 === 0) await new Promise(requestAnimationFrame);
+    }
+    await new Promise((r) => setTimeout(r, 400));
+  });
   const card = await page.locator('.piece.card').boundingBox();
   assert.ok(card.x + card.width >= 50, 'part of it is always in view');
   assert.deepEqual(problems, []);

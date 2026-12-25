@@ -141,7 +141,7 @@ test('present: next, back, leave', async () => {
   await p.keyboard.press('ArrowRight');
   await p.waitForFunction(() => /2 \/ 2/.test(document.querySelector('#present .pc').textContent));
   await p.keyboard.press('Escape');
-  assert.equal(await p.isVisible('#present'), false);
+  await p.waitForSelector('#present', { state: 'hidden' }); // some browsers leave full screen first
 });
 test('the browser backup can be restored', async () => {
   const f = await saved(p, () => p.ev(`(backupAll(), 0)`)),
