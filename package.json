@@ -23,7 +23,7 @@
     "test:editor": "node --no-warnings --test tests/editor/*.test.mjs"
   },
   "devDependencies": {
-    "playwright": "1.63.0",
-    "prettier": "3.10.2"
+    "playwright": "1.66.1",
+    "prettier": "3.10.3"
   }
 }
