@@ -10,12 +10,14 @@
   --mat: #17594a;
   --head: 'Archivo Black', 'Arial Black', system-ui, sans-serif;
   --gap: clamp(1.25rem, 4vw, 4rem);
+  /* where the words start on every page, so the header and footer line up with them */
+  --edge: max(var(--gap), calc(50% - 38rem + var(--gap)));
 }
 * {
   box-sizing: border-box;
 }
 html {
-  scroll-padding-top: 1rem;
+  scroll-padding-top: 5rem;
 }
 body {
   margin: 0;
@@ -99,7 +101,11 @@ pre {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.25rem 1.5rem;
-  padding: 0.9rem var(--gap);
+  padding: 0.7rem var(--edge);
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background-color: var(--paper);
 }
 .bar .b {
   display: flex;
@@ -120,14 +126,22 @@ pre {
 .bar a:not(.b):hover {
   text-decoration: underline;
 }
-.bar .open {
+.bar .open:not(.b) {
   font-weight: 700;
+  padding: 0.4rem 0.9rem;
+  border: 1.5px solid currentColor;
+  border-radius: 6px;
+}
+.bar .open:not(.b):hover {
+  background-color: var(--ink);
+  color: var(--paper);
+  text-decoration: none;
 }
 .end {
   background-color: var(--mat);
   color: #fff;
   margin-top: clamp(4rem, 9vw, 8rem);
-  padding: clamp(2.5rem, 6vw, 5rem) var(--gap) 2rem;
+  padding: clamp(2.5rem, 6vw, 5rem) var(--edge) 2rem;
 }
 main:has(.mat) + .end {
   margin-top: 0;
@@ -194,7 +208,7 @@ main:has(.mat) + .end {
   position: relative;
   z-index: 1;
   width: min(47%, 38rem);
-  margin-left: max(var(--gap), calc(50vw - 38rem + var(--gap)));
+  margin-left: var(--edge);
   padding-block: 3rem;
   pointer-events: none;
 }
@@ -388,7 +402,7 @@ pre {
 }
 .faq h2 {
   position: sticky;
-  top: 2rem;
+  top: 6rem;
   align-self: start;
 }
 .faq p {
@@ -425,7 +439,7 @@ pre {
 }
 .toc {
   position: sticky;
-  top: 2rem;
+  top: 6rem;
   align-self: start;
   grid-row: 1;
   font-size: 0.95rem;
@@ -469,6 +483,9 @@ pre {
 }
 @media (max-width: 430px) {
   /* no room beside the language link; the button is on the page itself */
+  .bar {
+    position: static;
+  }
   .bar .open {
     display: none;
   }

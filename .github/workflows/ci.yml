@@ -78,3 +78,9 @@ jobs:
       - run: npm run format:check
       - run: npm audit --audit-level=moderate
       - run: npm audit signatures
+      # The list of everything the project is built and tested with. The editor and server themselves use no packages.
+      - run: npm sbom --sbom-format=cyclonedx > sbom.cdx.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sbom
+          path: sbom.cdx.json

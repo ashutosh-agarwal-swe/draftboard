@@ -111,13 +111,32 @@
       }
       input[type='number'],
       input[type='text'],
-      select {
+      select,
+      textarea {
         background: var(--panel);
         border: 1px solid var(--line);
         border-radius: 8px;
         height: 34px;
         padding: 0 8px;
         width: 100%;
+      }
+      textarea {
+        height: auto;
+        padding: 8px;
+        font: inherit;
+        color: inherit;
+        resize: vertical;
+      }
+      .ii {
+        display: block;
+        flex: none;
+        width: 18px;
+        height: 18px;
+        fill: none;
+        stroke: currentColor;
+        stroke-width: 1.8;
+        stroke-linecap: round;
+        stroke-linejoin: round;
       }
       @media (prefers-reduced-motion: reduce) {
         *,
@@ -408,7 +427,8 @@
       .mlist button {
         align-items: center;
       }
-      .mlist button kbd {
+      .mlist button kbd,
+      .panel button kbd {
         color: var(--muted);
         font:
           12px/1 system-ui,
@@ -422,6 +442,29 @@
       .mlist small {
         color: var(--muted);
         padding: 6px 12px 2px;
+      }
+      /* Export: one labelled row of formats for each job, instead of a list of 19 that all look alike */
+      #m-export {
+        width: 348px;
+      }
+      .xg {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 6px 6px 8px;
+      }
+      .xg small {
+        flex: 1 0 100%;
+        padding: 0;
+      }
+      .xg button {
+        width: auto;
+        border: 1px solid var(--line);
+        min-height: 34px;
+        padding: 0 11px;
+      }
+      .xg button:hover {
+        border-color: var(--muted);
       }
       .mlist hr {
         border: 0;
@@ -446,6 +489,30 @@
         <i></i><span id="avs"></span><b id="live-t">Live</b>
       </button>
       <div class="mwrap">
+        <button data-menu="m-file">File</button>
+        <div class="mlist" id="m-file" hidden>
+          <button data-m="new">New design…</button>
+          <button data-m="designs">My designs…</button>
+          <button data-m="shared" hidden>Shared designs…</button>
+          <button data-m="share" hidden>Share for live editing…</button>
+          <button data-m="access" hidden>Who can open this design…</button>
+          <button data-m="unshare" hidden>Stop live editing (keep a copy)</button>
+          <button data-m="signout" hidden>Sign out of the team server</button>
+          <button data-m="open">Open project file…</button>
+          <button data-m="importdoc">Import a document…</button>
+          <button data-m="save">Save project file (.json)</button>
+          <hr />
+          <button data-m="check">Check design…</button>
+          <button data-m="bulk">Bulk create from a spreadsheet…</button>
+          <button data-m="cards">Business card creator…</button>
+          <button data-m="versions">Version history…</button>
+          <hr />
+          <button data-m="backup">Back up all my designs (.zip)</button>
+          <button data-m="mydata" hidden>My data on the team server…</button>
+          <button data-m="erase">Delete everything saved in this browser…</button>
+        </div>
+      </div>
+      <div class="mwrap">
         <button data-menu="m-edit">Edit</button>
         <div class="mlist" id="m-edit" hidden>
           <button data-m="pasteinplace">Paste in place <kbd>Ctrl+Shift+V</kbd></button>
@@ -460,9 +527,9 @@
           <button data-m="exclude">Cut out the overlap</button>
           <hr />
           <small>Select everything on this page with</small>
-          <button data-m="samecolour">The same colour</button>
-          <button data-m="samefont">The same font</button>
-          <button data-m="samekind">The same kind</button>
+          <button data-m="samecolour" data-n="Select everything in the same colour">The same colour</button>
+          <button data-m="samefont" data-n="Select everything in the same font">The same font</button>
+          <button data-m="samekind" data-n="Select everything of the same kind">The same kind</button>
           <hr />
           <button data-m="recolour">Replace a colour everywhere…</button>
           <button data-m="find">Find and replace…</button>
@@ -493,59 +560,45 @@
           <button data-m="about">About Draftboard…</button>
         </div>
       </div>
-      <div class="mwrap">
-        <button data-menu="m-file">File</button>
-        <div class="mlist" id="m-file" hidden>
-          <button data-m="new">New design…</button>
-          <button data-m="designs">My designs…</button>
-          <button data-m="shared" hidden>Shared designs…</button>
-          <button data-m="share" hidden>Share for live editing…</button>
-          <button data-m="access" hidden>Who can open this design…</button>
-          <button data-m="unshare" hidden>Stop live editing (keep a copy)</button>
-          <button data-m="signout" hidden>Sign out of the team server</button>
-          <button data-m="open">Open project file…</button>
-          <button data-m="importdoc">Import a document…</button>
-          <button data-m="save">Save project file (.json)</button>
-          <hr />
-          <button data-m="check">Check design…</button>
-          <button data-m="bulk">Bulk create from a spreadsheet…</button>
-          <button data-m="cards">Business card creator…</button>
-          <button data-m="versions">Version history…</button>
-          <hr />
-          <button data-m="backup">Back up all my designs (.zip)</button>
-          <button data-m="mydata" hidden>My data on the team server…</button>
-          <button data-m="erase">Delete everything saved in this browser…</button>
-        </div>
-      </div>
       <button id="b-present">Present</button>
       <div class="mwrap">
         <button class="primary" data-menu="m-export">Export</button>
         <div class="mlist" id="m-export" hidden>
-          <small>This page</small>
-          <button data-m="png1">PNG</button>
-          <button data-m="png2">PNG, double size</button>
-          <button data-m="pngt">PNG, transparent background</button>
-          <button data-m="jpg">JPG</button>
-          <small>The selection</small>
-          <button data-m="selpng">PNG, transparent background</button>
-          <button data-m="selsvg">SVG</button>
-          <small>All pages</small>
-          <button data-m="pdf">PDF</button>
-          <button data-m="zip">PNG images (.zip)</button>
-          <button data-m="print">PDF for print (bleed, crop marks)…</button>
-          <button data-m="sheet">Print sheet, several per page…</button>
-          <small>This page, vector</small>
-          <button data-m="svg">SVG</button>
+          <div class="xg" role="group" aria-label="This page">
+            <small>This page</small>
+            <button data-m="png1" data-n="This page as PNG">PNG</button>
+            <button data-m="png2" data-n="This page as PNG, double size">PNG, double size</button>
+            <button data-m="pngt" data-n="This page as PNG, no background">PNG, no background</button>
+            <button data-m="jpg" data-n="This page as JPG">JPG</button>
+            <button data-m="svg" data-n="This page as SVG">SVG</button>
+          </div>
+          <div class="xg" id="x-sel" role="group" aria-label="Only what is selected">
+            <small>Only what is selected</small>
+            <button data-m="selpng" data-n="The selection as PNG, no background">PNG, no background</button>
+            <button data-m="selsvg" data-n="The selection as SVG">SVG</button>
+          </div>
+          <div class="xg" role="group" aria-label="All pages">
+            <small>All pages</small>
+            <button data-m="pdf" data-n="All pages as PDF">PDF</button>
+            <button data-m="zip" data-n="All pages as PNG images (.zip)">PNG images (.zip)</button>
+            <button data-m="video" data-n="Video (MP4 or WebM)…">Video…</button>
+            <button data-m="gif" data-n="Animated GIF of the pages…">Animated GIF…</button>
+          </div>
+          <div class="xg" role="group" aria-label="For printing and making">
+            <small>For printing and making</small>
+            <button data-m="print" data-n="PDF for print, with bleed and crop marks…">PDF with bleed…</button>
+            <button data-m="sheet" data-n="Print sheet, several per page…">Several per sheet…</button>
+            <button data-m="make" data-n="3D print or cut file (STL, DXF)…">3D print or cut file…</button>
+          </div>
+          <div class="xg" role="group" aria-label="To carry on somewhere else">
+            <small>To carry on somewhere else</small>
+            <button data-m="pptx" data-n="PowerPoint (.pptx), editable">PowerPoint</button>
+            <button data-m="html" data-n="HTML page">HTML page</button>
+            <button data-m="md" data-n="Markdown (.md), the words only">Markdown</button>
+            <button data-m="handoff" data-n="Developer handoff (.zip)">Developer handoff</button>
+          </div>
           <hr />
-          <button data-m="custom">Custom export…</button>
-          <small>Hand off</small>
-          <button data-m="pptx">PowerPoint (.pptx), editable</button>
-          <button data-m="html">HTML page</button>
-          <button data-m="video">Video (MP4 or WebM)…</button>
-          <button data-m="make">3D print or cut file (STL, DXF)…</button>
-          <button data-m="gif">Animated GIF of the pages…</button>
-          <button data-m="md">Markdown (.md), the words only</button>
-          <button data-m="handoff">Developer handoff (.zip)</button>
+          <button data-m="custom" data-n="Custom export…">Choose the size and format…</button>
         </div>
       </div>
     </header>
@@ -556,6 +609,11 @@
         display: grid;
         grid-template-columns: 76px 272px minmax(0, 1fr) 280px;
         min-height: 0;
+      }
+      @media (min-width: 1700px) {
+        main {
+          grid-template-columns: 84px 328px minmax(0, 1fr) 328px;
+        }
       }
       .rail {
         background: var(--panel);
@@ -602,7 +660,11 @@
         margin: 0 0 10px;
       }
       .panel h2.sub {
-        margin-top: 18px;
+        margin-top: 22px;
+      }
+      .panel button + .note,
+      .panel .row + .note {
+        margin-top: 8px;
       }
       .harm {
         display: grid;
@@ -645,6 +707,9 @@
         flex-direction: column;
         text-align: left;
         min-height: 0;
+      }
+      .tpl:hover {
+        border-color: var(--accent);
       }
       .tpl img {
         width: 100%;
@@ -715,17 +780,29 @@
       .layers li {
         display: flex;
         align-items: center;
-        gap: 6px;
-        border: 1px solid var(--line);
+        gap: 8px;
         border-radius: 8px;
-        padding: 4px 4px 4px 10px;
+        padding: 2px 4px 2px 8px;
         cursor: pointer;
-        min-height: 42px;
-        background: var(--panel);
+        min-height: 38px;
+      }
+      .layers li > .ii {
+        color: var(--muted);
+      }
+      .layers li:hover,
+      .layers li.on {
+        background: var(--hover);
       }
       .layers li.on {
-        border-color: var(--accent);
-        background: var(--hover);
+        box-shadow: inset 3px 0 0 var(--accent);
+        font-weight: 700;
+      }
+      .layers li.none {
+        cursor: default;
+        background: none;
+        color: var(--muted);
+        font-size: 13px;
+        padding: 0;
       }
       .layers li.hid .lt {
         opacity: 0.45;
@@ -733,6 +810,10 @@
       }
       .layers li.dz {
         box-shadow: 0 -3px 0 var(--accent);
+      }
+      .layers {
+        gap: 2px;
+        margin-bottom: 14px;
       }
       .layers .lt {
         cursor: pointer;
@@ -745,10 +826,23 @@
       .layers .lt input {
         height: 28px;
       }
+      /* quiet until it matters: an item that is hidden or locked shows its button at full strength */
       .layers li button {
-        min-height: 28px;
-        font-size: 12px;
-        padding: 0 8px;
+        width: 30px;
+        min-height: 30px;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        border: 0;
+        background: none;
+        color: var(--muted);
+      }
+      .layers li button:hover {
+        background: var(--line);
+        color: var(--ink);
+      }
+      .layers li button.set {
+        color: var(--accent-text);
       }
       .layers small {
         color: var(--muted);
@@ -833,13 +927,18 @@
       <section class="panel" id="panel">
         <div class="pane" role="tabpanel" id="pane-templates" aria-labelledby="tab-templates" data-pane="templates">
           <h2>Templates</h2>
-          <p class="note">Click one to fill an empty page, otherwise it is added as a new page. The opening design is sample content.</p>
-          <button id="b-cardmaker" style="width: 100%; min-height: 44px; margin-bottom: 6px"><b>Business card creator…</b></button>
-          <h2 class="sub" id="teamtpl-h">Team templates</h2>
-          <button id="b-savetpl" style="width: 100%; margin-bottom: 8px">Save this page as a template…</button>
-          <div class="grid2" id="teamtpls"></div>
-          <h2 class="sub">Starter templates</h2>
-          <div class="grid2" id="tpls"></div>
+          <p class="note">Fills this page if it is empty. Otherwise it opens as a new page after this one.</p>
+          <div id="mytpls">
+            <h2 class="sub" id="teamtpl-h">Team templates</h2>
+            <div class="grid2" id="teamtpls"></div>
+            <button id="b-savetpl" style="width: 100%; margin-top: 8px">Save this page as a template…</button>
+          </div>
+          <div id="starttpls">
+            <h2 class="sub">Starter templates</h2>
+            <div class="grid2" id="tpls"></div>
+          </div>
+          <h2 class="sub">Business cards</h2>
+          <button id="b-cardmaker" style="width: 100%">Business card creator…</button>
         </div>
         <div class="pane" role="tabpanel" id="pane-text" aria-labelledby="tab-text" data-pane="text" hidden>
           <h2>Text</h2>
@@ -890,7 +989,7 @@
             >
           </div>
           <h2 class="sub">Connectors</h2>
-          <p class="note">Select a shape and drag one of its blue dots to another shape, or to empty space for a new step.</p>
+          <p class="note">Select a shape and drag one of the round dots beside it to another shape, or to empty space for a new step.</p>
           <div class="seg" id="fcroute">
             <button data-v="elbow" aria-pressed="true">Elbow</button><button data-v="straight" aria-pressed="false">Straight</button
             ><button data-v="curve" aria-pressed="false">Curved</button>
@@ -941,13 +1040,13 @@
         </div>
         <div class="pane" role="tabpanel" id="pane-draw" aria-labelledby="tab-draw" data-pane="draw" hidden>
           <h2>Draw</h2>
-          <button id="b-pen" aria-pressed="false" style="width: 100%; min-height: 44px">Start drawing</button>
-          <button id="b-vecpen" style="width: 100%; min-height: 44px; margin-top: 6px">Pen tool: precise curves <kbd>Shift+P</kbd></button>
-          <p class="note" style="margin-top: 6px">
-            Click for sharp points, drag for curves. Click the first point to close the shape, or press Enter to leave it open.
+          <button id="b-pen" aria-pressed="false" style="width: 100%; min-height: 40px">Start drawing</button>
+          <p class="note">
+            Drag on the page to draw, and press Esc to stop. Each stroke is its own item you can move, resize and recolour.
           </p>
-          <p class="note" style="margin-top: 8px">
-            Drag on the page to draw. Press Esc to stop. Each stroke becomes its own item you can move, resize and recolour.
+          <button id="b-vecpen" title="Pen tool: precise curves" style="width: 100%; min-height: 40px">Pen tool <kbd>Shift+P</kbd></button>
+          <p class="note">
+            Click for sharp points, drag for curves. Click the first point to close the shape, or press Enter to leave it open.
           </p>
           <h2 class="sub">Pen colour</h2>
           <div class="bgsw" id="pensw"></div>
@@ -978,7 +1077,7 @@
             Paths, shapes and text become pen shapes and text boxes you can recolour and edit. You can also paste SVG code.
           </p>
           <h2 class="sub">Import a document</h2>
-          <button id="b-import" style="width: 100%">Import Word, PowerPoint, Markdown…</button>
+          <button id="b-import" style="width: 100%">Import a document…</button>
           <p class="note">
             Word (.docx), PowerPoint (.pptx), Markdown, HTML and text files become new pages, with headings linked to your text styles. CSV
             files become a table. Files are read in this browser and never uploaded.
@@ -1081,7 +1180,7 @@
           <p class="note" id="sizeinfo"></p>
           <button id="b-resize2">Change size</button>
           <h2 class="sub">Animation</h2>
-          <div class="row"><button id="b-animpage">Animate this page</button><button id="b-animprev">Preview</button></div>
+          <div class="row"><button id="b-animpage">Animate page</button><button id="b-animprev">Preview</button></div>
           <div class="row" style="margin-top: 6px"><button id="b-animclear">Remove animations</button></div>
           <h2 class="sub">Layout grid</h2>
           <button id="b-lgrid" style="width: 100%">Columns and rows…</button>
@@ -1107,10 +1206,11 @@
         </div>
         <div class="pane" role="tabpanel" id="pane-layers" aria-labelledby="tab-layers" data-pane="layers" hidden>
           <h2>Layers</h2>
-          <p class="note">
-            Top of the list is in front. Drag to reorder, double-click a name to rename. Locked and hidden items can only be picked here.
-          </p>
           <ul class="layers" id="layers"></ul>
+          <p class="note">
+            The top row is in front. Drag a row to reorder it, or double-click its name to rename it. Locked and hidden items can only be
+            picked here.
+          </p>
         </div>
       </section>
 
@@ -1329,6 +1429,10 @@
         #vp:focus-visible {
           outline-offset: -3px;
         }
+        /* the ring is for finding your place with the keyboard; after a click it only frames the page in green */
+        #vp.ptr:focus-visible {
+          outline: none;
+        }
         #vp.hand,
         #vp.hand * {
           cursor: grab !important;
@@ -1404,6 +1508,7 @@
           overflow: hidden;
           background: #fff;
           box-shadow:
+            0 0 0 1px light-dark(rgba(0, 0, 0, 0.05), rgba(255, 255, 255, 0.16)),
             0 1px 2px rgba(0, 0, 0, 0.08),
             0 10px 30px rgba(0, 0, 0, 0.12);
           isolation: isolate;
@@ -1485,9 +1590,9 @@
         }
         .chd {
           position: absolute;
-          width: 14px;
-          height: 14px;
-          margin: -7px 0 0 -7px;
+          width: 12px;
+          height: 12px;
+          margin: -6px 0 0 -6px;
           border-radius: 50%;
           background: var(--accent);
           border: 2px solid #fff;
@@ -1496,6 +1601,11 @@
           cursor: crosshair;
           touch-action: none;
           opacity: 0.85;
+        }
+        .chd::before {
+          content: '';
+          position: absolute;
+          inset: -8px;
         }
         .chd:hover {
           opacity: 1;
@@ -1660,6 +1770,15 @@
           font-size: 12px;
           white-space: nowrap;
         }
+        #cmdk li b {
+          font-weight: 400;
+        }
+        #cmdk li.hh {
+          padding: 8px 10px 4px;
+          font-size: 12px;
+          color: var(--muted);
+          cursor: default;
+        }
         #cmdk li.none {
           color: var(--muted);
           cursor: default;
@@ -1795,23 +1914,18 @@
         .hd-w {
           left: 0;
         }
+        /* beside the top connector dot, not under it */
         .hd-rot {
-          left: 50%;
-          top: -34px;
-          width: 18px;
-          height: 18px;
-          margin: -9px 0 0 -9px;
+          left: calc(50% + 30px);
+          top: -26px;
+          width: 22px;
+          height: 22px;
+          margin: -11px 0 0 -11px;
           cursor: grab;
-          background: var(--accent);
-          border-color: #fff;
-        }
-        .hd-rot::after {
-          content: '';
-          position: absolute;
-          left: 50%;
-          top: 16px;
-          height: 16px;
-          border-left: 2px solid var(--accent);
+          border-width: 1.5px;
+          background: #fff
+            url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%230b6b53' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M19 12a7 7 0 1 1-2.2-5.1L19.5 9.5M19.5 4.5v5h-5'/%3E%3C/svg%3E")
+            center / 13px no-repeat;
         }
         .guide {
           position: absolute;
@@ -1918,8 +2032,22 @@
           justify-content: flex-end;
         }
         .pacts button {
-          padding: 0 9px;
+          width: 34px;
+          padding: 0;
+          display: grid;
+          place-items: center;
+          border-color: transparent;
+          background: none;
+        }
+        .pacts button:hover:not(:disabled) {
+          background: var(--hover);
+        }
+        .pacts [data-pg='add'] {
+          width: auto;
+          padding: 0 11px;
+          border-color: var(--line);
           font-size: 13px;
+          margin-right: 4px;
         }
       </style>
       <section class="work">
@@ -1984,9 +2112,10 @@
           margin: 0 0 12px;
         }
         .insp h4 {
-          font-size: 12px;
-          color: var(--muted);
-          margin: 18px 0 6px;
+          font-size: 13px;
+          margin: 16px -14px 0;
+          padding: 12px 14px 8px;
+          border-top: 1px solid var(--line);
           font-weight: 700;
           display: flex;
           justify-content: space-between;
@@ -2014,6 +2143,72 @@
           grid-template-columns: 1fr 1fr;
           gap: 8px;
         }
+        /* position and size: the letter sits inside its box, so five numbers take two rows */
+        .g3 {
+          grid-template-columns: repeat(3, 1fr);
+          gap: 6px;
+        }
+        .in {
+          position: relative;
+          display: block;
+        }
+        .in span {
+          position: absolute;
+          left: 8px;
+          top: 0;
+          line-height: 34px;
+          pointer-events: none;
+        }
+        .in .ii {
+          width: 14px;
+          height: 34px;
+        }
+        .in input {
+          padding: 0 4px 0 24px;
+          font-size: 13px;
+          appearance: textfield;
+          font-variant-numeric: tabular-nums;
+        }
+        .in input::-webkit-inner-spin-button {
+          appearance: none;
+          margin: 0;
+        }
+        .in input:disabled {
+          color: var(--muted);
+        }
+        .lkr {
+          display: flex;
+          align-items: center;
+          gap: 5px;
+          font-size: 12px;
+          white-space: nowrap;
+        }
+        .lkr input {
+          margin: 0;
+          flex: none;
+        }
+        .icos {
+          display: flex;
+          gap: 2px;
+          margin-top: 10px;
+        }
+        .icos button {
+          flex: 1;
+          padding: 0;
+          display: grid;
+          place-items: center;
+          border-color: transparent;
+          background: none;
+        }
+        .icos button:hover {
+          background: var(--hover);
+        }
+        .szr {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+          gap: 8px;
+        }
         .row {
           display: flex;
           gap: 6px;
@@ -2036,6 +2231,33 @@
           padding: 0;
           border-radius: 50%;
           border: 1px solid light-dark(rgba(0, 0, 0, 0.45), rgba(255, 255, 255, 0.45)); /* so dark colours show on dark panels, and white on white */
+        }
+        .sw button[aria-pressed='true'] {
+          box-shadow:
+            0 0 0 2px var(--panel),
+            0 0 0 4px var(--ink);
+        }
+        .swg {
+          display: grid;
+          grid-template-columns: 46px minmax(0, 1fr);
+          gap: 4px;
+          align-items: start;
+          margin-top: 8px;
+        }
+        .swg > span {
+          line-height: 1.2;
+          padding-top: 5px;
+        }
+        .swg .sw {
+          margin: 0;
+        }
+        .swd summary {
+          cursor: pointer;
+          width: max-content;
+          padding: 3px 0;
+        }
+        .swd summary:hover {
+          color: var(--ink);
         }
         .cw {
           display: flex;
@@ -2180,16 +2402,33 @@
         }
         .seg {
           display: flex;
-          border: 1px solid var(--line);
-          border-radius: 8px;
-          overflow: hidden;
+          gap: 2px;
+          padding: 3px;
+          background: var(--hover);
+          border-radius: 9px;
         }
         .seg button {
-          flex: 1;
+          flex: 1 1 auto;
           border: 0;
-          border-radius: 0;
-          min-height: 30px;
+          border-radius: 6px;
+          min-height: 28px;
+          padding: 0 5px;
           font-size: 12px;
+          background: none;
+          display: grid;
+          place-items: center;
+        }
+        .seg button:hover {
+          background: var(--line);
+        }
+        .seg button[aria-pressed='true'],
+        .insp .row button[aria-pressed='true'],
+        .dsstyle button[aria-pressed='true'] {
+          background: var(--panel);
+          color: var(--ink);
+          border-color: transparent;
+          box-shadow: 0 0 0 1.5px var(--ink);
+          font-weight: 700;
         }
       </style>
       <aside class="insp" id="insp" aria-label="Properties"></aside>
@@ -2253,6 +2492,22 @@
         padding: 8px 10px;
         cursor: pointer;
         font-size: 13px;
+      }
+      .presets label {
+        display: grid;
+        grid-template-columns: 26px minmax(0, 1fr);
+        gap: 10px;
+        align-items: center;
+      }
+      .presets i {
+        display: block;
+        justify-self: center;
+        border: 1.5px solid var(--muted);
+        border-radius: 2px;
+      }
+      .presets label:has(input:checked) i {
+        border-color: var(--accent);
+        background: var(--accent);
       }
       .presets label:has(input:focus-visible) {
         outline: 2px solid var(--accent);
@@ -2335,10 +2590,16 @@
       }
       .dsstyle {
         display: grid;
-        grid-template-columns: minmax(0, 1fr) 64px 84px 34px;
+        grid-template-columns: 76px minmax(0, 1fr) 34px;
         gap: 6px;
         align-items: end;
-        margin-bottom: 8px;
+        margin-bottom: 14px;
+      }
+      .dsstyle .dsprev {
+        grid-column: 1 / -1;
+        font-size: 17px;
+        min-height: 40px;
+        padding: 0 12px;
       }
       .dsstyle .mini {
         min-height: 34px;
@@ -2635,16 +2896,20 @@
           min-width: 70px;
         }
       }
-      @media (max-width: 1240px) {
+      /* two rows: pages and what you do to them, then the credit and zoom */
+      @media (max-width: 1320px) {
         .pnav {
           flex-wrap: wrap;
+          gap: 4px 8px;
         }
         .thumbs {
-          order: -2;
-          flex: 1 1 calc(100% - 150px);
+          flex: 1 1 calc(100% - 260px);
         }
-        .zoom {
-          order: -1;
+        .pacts {
+          flex-wrap: nowrap;
+        }
+        #credit {
+          margin: 0 auto 0 0;
         }
       }
       @media (max-width: 900px) {
@@ -2723,6 +2988,14 @@
         .top .mwrap:has(> .primary) {
           margin-left: auto;
         }
+        /* the top bar is two rows here, so menus open under both of them */
+        .top .mlist {
+          top: 108px;
+          max-height: calc(100vh - 124px);
+        }
+        #m-export {
+          width: auto;
+        }
       }
       @media (max-width: 900px) and (max-height: 520px) {
         .work {
@@ -2767,8 +3040,15 @@
           min-height: 40px;
         }
         .mini,
-        .layers li button {
+        .swd summary {
           min-height: 36px;
+        }
+        .layers li button {
+          width: 40px;
+          min-height: 40px;
+        }
+        .pacts button {
+          width: 40px;
         }
         .hd::before {
           inset: -16px;
@@ -2838,7 +3118,7 @@
    ============================================================ */
 
         // ---------- helpers ----------
-        const APP_VERSION = '1.1.0';
+        const APP_VERSION = '1.3.0';
         const $ = (s) => document.querySelector(s);
         const $$ = (s) => [...document.querySelectorAll(s)];
         const uid = () => Math.random().toString(36).slice(2, 10);
@@ -5119,6 +5399,38 @@
           });
           if (changed) renderNav();
         }
+        // Line icons for the editor's own buttons. Every one goes on a button with a name and a tooltip.
+        const UI_IC = {
+          dup: 'M8 8h12v12H8zM16 8V4H4v12h4',
+          left: 'M19 12H5M11 6l-6 6 6 6',
+          right: 'M5 12h14M13 6l6 6-6 6',
+          del: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+          eye: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM12 9.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6z',
+          eyeoff: 'M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12zM4 4l16 16',
+          lock: 'M6 11h12v9H6zM8.5 11V8a3.5 3.5 0 0 1 7 0v3',
+          unlock: 'M6 11h12v9H6zM8.5 11V7a3.5 3.5 0 0 1 6.9-.8',
+          al_l: 'M4 4v16M8 6.5h12v4H8zM8 13.5h7v4H8z',
+          al_c: 'M12 3v3.5M12 10.5v3M12 17.5V21M6 6.5h12v4H6zM8.5 13.5h7v4h-7z',
+          al_r: 'M20 4v16M4 6.5h12v4H4zM9 13.5h7v4H9z',
+          al_t: 'M4 4h16M6.5 8v12h4V8zM13.5 8v7h4V8z',
+          al_m: 'M3 12h3.5M10.5 12h3M17.5 12H21M6.5 6v12h4V6zM13.5 8.5v7h4v-7z',
+          al_b: 'M4 20h16M6.5 4v12h4V4zM13.5 9v7h4V9z',
+          tx_left: 'M4 6h16M4 10h10M4 14h16M4 18h8',
+          tx_center: 'M4 6h16M7 10h10M4 14h16M8 18h8',
+          tx_right: 'M4 6h16M10 10h10M4 14h16M12 18h8',
+          rot: 'M19 12a7 7 0 1 1-2.2-5.1L19.5 9.5M19.5 4.5v5h-5',
+          text: 'M6 7V5h12v2M12 5v14M9.5 19h5',
+          image: 'M4 5h16v14H4zM4 16l5-5 4 4 3-2 4 4',
+          line: 'M5 19 19 5',
+          conn: 'M4 4h6v6H4zM14 14h6v6h-6zM7 10v7h7',
+          chart: 'M4 4v16h16M8 16v-5M12 16V8M16 16v-3',
+          table: 'M4 5h16v14H4zM4 10h16M10 5v14',
+          ellipse: 'M12 5a7 7 0 1 1 0 14 7 7 0 0 1 0-14z',
+          draw: 'M4 17c4-10 6-10 7-4s4 4 9-6',
+          shape: 'M5 5h14v14H5z',
+        };
+        const ic = (k) => `<svg class="ii" viewBox="0 0 24 24" aria-hidden="true"><path d="${UI_IC[k]}"/></svg>`;
+        const kindIcon = (e) => ic(e.type === 'path' || e.type === 'vec' ? 'draw' : UI_IC[e.type] ? e.type : 'shape');
         function renderNav() {
           const n = doc.pages.length;
           const html = doc.pages
@@ -5133,9 +5445,9 @@
             th._h = html;
             th.querySelector('.on')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
           }
-          const acts = `<button data-pg="add" title="Add a blank page after this one">+ Page</button><button data-pg="dup">Duplicate</button>
-    <button data-pg="left" ${cur === 0 ? 'disabled' : ''} aria-label="Move page earlier">←</button><button data-pg="right" ${cur >= n - 1 ? 'disabled' : ''} aria-label="Move page later">→</button>
-    <button data-pg="del" ${n < 2 ? 'disabled' : ''}>Delete</button>`;
+          const pb = (k, label, off) =>
+            `<button data-pg="${k}" title="${label}" aria-label="${label}" ${off ? 'disabled' : ''}>${ic(k)}</button>`;
+          const acts = `<button data-pg="add" title="Add a blank page after this one">+ Page</button>${pb('dup', 'Duplicate this page')}${pb('left', 'Move this page earlier', cur === 0)}${pb('right', 'Move this page later', cur >= n - 1)}${pb('del', 'Delete this page', n < 2)}`;
           const pa = $('#pacts');
           if (pa._h !== acts) {
             pa.innerHTML = acts;
@@ -5184,11 +5496,11 @@
             ? list
                 .map(
                   (e) => `<li data-id="${e.id}" draggable="true" class="${sel.includes(e.id) ? 'on' : ''} ${e.hidden ? 'hid' : ''}">
-      <span class="lt" data-row role="button" tabindex="0" title="Alt+↑ or Alt+↓ moves it, F2 renames it">${esc(elName(e))}</span>${e.g ? `<small class="gtag">${gname[e.g]}</small>` : ''}
-      <button data-hide="${e.id}" aria-label="${e.hidden ? 'Show' : 'Hide'} ${esc(elName(e))}">${e.hidden ? 'Show' : 'Hide'}</button><button data-lock="${e.id}" aria-label="${e.lock ? 'Unlock' : 'Lock'} ${esc(elName(e))}">${e.lock ? 'Unlock' : 'Lock'}</button></li>`,
+      ${kindIcon(e)}<span class="lt" data-row role="button" tabindex="0" title="Alt+↑ or Alt+↓ moves it, F2 renames it">${esc(elName(e))}</span>${e.g ? `<small class="gtag">${gname[e.g]}</small>` : ''}
+      <button data-hide="${e.id}" class="${e.hidden ? 'set' : ''}" title="${e.hidden ? 'Show' : 'Hide'}" aria-label="${e.hidden ? 'Show' : 'Hide'} ${esc(elName(e))}">${ic(e.hidden ? 'eyeoff' : 'eye')}</button><button data-lock="${e.id}" class="${e.lock ? 'set' : ''}" title="${e.lock ? 'Unlock' : 'Lock'}" aria-label="${e.lock ? 'Unlock' : 'Lock'} ${esc(elName(e))}">${ic(e.lock ? 'lock' : 'unlock')}</button></li>`,
                 )
                 .join('')
-            : '<li><span class="lt">This page is empty</span></li>';
+            : '<li class="none">This page is empty. Add text, a shape or a template, and it is listed here.</li>';
         }
 
         // ---------- inspector ----------
@@ -5205,23 +5517,49 @@
           savedColors.forEach((c) => s.delete(c));
           return [...s].slice(0, 12);
         }
+        // Swatches come in named groups, and a colour is listed once, in the first group that has it.
+        // A panel can hold eight of these, so only the first opens by itself; what you open or close stays that way.
+        const swOpen = {};
+        let swCount = 0;
+        insp.addEventListener('click', (e) => {
+          const d = e.target.closest('summary')?.parentElement;
+          if (d?.matches('.swd')) swOpen[d.dataset.sk] = !d.open;
+        });
         function colorField(label, key, val) {
-          const sw = (c) => `<button data-set="${key}" data-v="${c}" style="background:${c}" aria-label="${c}" title="${c}"></button>`;
-          const dc = docColors();
-          const hexv = isHex(val) ? val : '#ffffff';
+          const now = isHex(val) ? val.toLowerCase() : '',
+            seen = new Set(),
+            hexv = isHex(val) ? val : '#ffffff',
+            open = swOpen[key] ?? swCount === 0;
+          swCount++;
+          const group = (name, list, draw) => {
+            const L = list.filter((c) => {
+              const k = (c.c || c).toLowerCase();
+              return !seen.has(k) && seen.add(k);
+            });
+            return L.length ? `<div class="swg"><span>${name}</span><div class="sw">${L.map(draw).join('')}</div></div>` : '';
+          };
+          const on = (c) => `style="background:${c}" aria-pressed="${c.toLowerCase() === now}"`,
+            sw = (c) => `<button data-set="${key}" data-v="${c}" ${on(c)} aria-label="${c}" title="${c}"></button>`;
           return `<div class="f"><span>${label}</span><div class="cw"><input type="color" data-k="${key}" value="${hexv}" aria-label="${label}"><span class="hex">${isHex(val) ? esc(val) : 'None'}</span>${key === 'fill' || key === 'qbg' || key === 'cbg' ? `<button class="mini" data-set="${key}" data-v="transparent" title="No fill">None</button>` : ''}
     ${'EyeDropper' in window ? `<button class="mini" data-eye="${key}" title="Pick a colour from the screen">Pick</button>` : ''}${isHex(val) ? `<button class="mini" data-savecol="${esc(val)}" title="Add to saved colours">Save</button>` : ''}</div>
-    ${doc.ds.colors.length ? `<div class="sw" title="Design system colours (linked)">${doc.ds.colors.map((c, i) => `<button data-tok="${i}" data-tk="${key}" style="background:${c.c};box-shadow:0 0 0 2px var(--panel),0 0 0 3px ${c.c}" title="${esc(c.n)} · design system" aria-label="${esc(c.n)}"></button>`).join('')}</div>` : ''}
-    <div class="sw">${SWATCHES.map(sw).join('')}</div>
-    ${dc.length ? `<div class="sw" title="Colours in this design">${dc.map(sw).join('')}</div>` : ''}
-    ${savedColors.length ? `<div class="sw" title="Saved colours">${savedColors.map(sw).join('')}</div>` : ''}</div>`;
+    <details class="swd" data-sk="${key}" ${open ? 'open' : ''}><summary>Swatches</summary>${group(
+      'Brand',
+      doc.ds.colors.map((c, i) => ({ ...c, i })),
+      (c) =>
+        `<button data-tok="${c.i}" data-tk="${key}" ${on(c.c)} title="${esc(c.n)} · changes with the design system" aria-label="${esc(c.n)}, from the design system"></button>`,
+    )}${group('Saved', savedColors, sw)}${group('In use', docColors(), sw)}${group('Basics', SWATCHES, sw)}</details></div>`;
         }
+        // A number with its letter inside the box. The input carries the full name for screen readers.
+        const gnum = (short, label, key, val, o = '') =>
+          `<label class="f in" title="${label}"><span aria-hidden="true">${short}</span><input type="number" data-k="${key}" value="${r1(val)}" aria-label="${label}" ${o}></label>`;
+        const icoRow = (label, act, list) =>
+          `<div class="icos" role="group" aria-label="${label}">${list.map(([a, t, i]) => `<button data-act="${act}" data-arg="${a}" title="${t}" aria-label="${t}">${ic(i)}</button>`).join('')}</div>`;
         const num = (label, key, val, o = '') =>
           `<label class="f"><span>${label}</span><input type="number" data-k="${key}" value="${r1(val)}" ${o}></label>`;
         const range = (label, key, val, min, max, step, unit = '') =>
           `<label class="f"><span>${label} <b data-out="${key}">${val}</b>${unit}</span><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
         const segm = (key, cur, opts) =>
-          `<div class="seg">${opts.map(([v, t]) => `<button data-set="${key}" data-v="${v}" aria-pressed="${cur === v}">${t}</button>`).join('')}</div>`;
+          `<div class="seg">${opts.map(([v, t, i]) => `<button data-set="${key}" data-v="${v}" aria-pressed="${cur === v}" ${i ? `title="${t}" aria-label="${t}"` : ''}>${i ? ic(i) : t}</button>`).join('')}</div>`;
         const select = (label, key, val, opts) =>
           `<label class="f"><span>${label}</span><select data-k="${key}">${opts.map(([v, t]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
         function gradUI(g, pfx) {
@@ -5284,6 +5622,7 @@
           const key = cur + '|' + sel.join(',') + '|' + cropping + '|' + tool;
           if (!force && insp.contains(document.activeElement) && insp._key === key) return;
           insp._key = key;
+          swCount = 0;
           const S = selEls();
           if (!S.length) {
             const p = page();
@@ -5293,7 +5632,7 @@
         ['grad', 'Gradient'],
       ])}<div style="margin-top:10px"></div>
       ${p.grad ? gradUI(p.grad, 'pgrad') : colorField('Colour', 'bg', p.bg)}
-      <h4>Size</h4><p style="margin:0 0 8px">${doc.w} × ${doc.h} px</p><button data-act="resize">Change size</button>
+      <h4>Size</h4><div class="szr"><span>${doc.w} × ${doc.h} px</span><button class="mini" data-act="resize">Change size</button></div>
       <div class="kbd">Select something to edit it. Press <b>?</b> for keyboard shortcuts.</div>`;
             return;
           }
@@ -5309,9 +5648,20 @@
             return;
           }
           if (one && one.type !== 'conn') {
-            h += `<div class="geo">${num('X', 'x', one.x)}${num('Y', 'y', one.y)}${num('Width', 'w', one.w, 'min="1"')}${num('Height', 'h', one.h, one.type === 'text' || one.type === 'line' ? 'disabled' : 'min="1"')}${num('Rotation °', 'rot', one.rot, 'step="1"')}</div>`;
-            if (one.type !== 'text' && one.type !== 'line')
-              h += `<label style="display:flex;gap:8px;align-items:center;margin-top:8px;font-size:13px"><input type="checkbox" data-k="ar" ${one.ar || one.type === 'image' ? 'checked' : ''} ${one.type === 'image' ? 'disabled' : ''}> Keep proportions when resizing</label>`;
+            h += `<div class="geo g3">${gnum('X', 'X', 'x', one.x)}${gnum('Y', 'Y', 'y', one.y)}${gnum(ic('rot'), 'Rotation in degrees', 'rot', one.rot, 'step="1"')}${gnum('W', 'Width', 'w', one.w, 'min="1"')}${gnum('H', 'Height', 'h', one.h, one.type === 'text' || one.type === 'line' ? 'disabled' : 'min="1"')}${one.type !== 'text' && one.type !== 'line' ? `<label class="lkr" title="Keep proportions when resizing"><input type="checkbox" data-k="ar" aria-label="Lock ratio: keep proportions when resizing" ${one.ar || one.type === 'image' ? 'checked' : ''} ${one.type === 'image' ? 'disabled' : ''}>Lock ratio</label>` : ''}</div>`;
+          }
+          if (S.some((e) => e.type !== 'conn')) {
+            const to = one || grp ? 'to the page' : 'to each other';
+            h += icoRow(`Align ${to}`, 'al', [
+              ['l', `Align left ${to}`, 'al_l'],
+              ['c', `Centre side to side ${to}`, 'al_c'],
+              ['r', `Align right ${to}`, 'al_r'],
+              ['t', `Align top ${to}`, 'al_t'],
+              ['m', `Centre up and down ${to}`, 'al_m'],
+              ['b', `Align bottom ${to}`, 'al_b'],
+            ]);
+            if (S.length > 2 && !grp)
+              h += `<div class="row" style="margin-top:6px"><button data-act="dist" data-arg="h">Even gaps ↔</button><button data-act="dist" data-arg="v">Even gaps ↕</button></div>`;
           }
           h += `<div class="geo" style="margin-top:10px;align-items:end">${range('Opacity', 'op', Math.round((e0.op ?? 1) * 100), 0, 100, 1, '%')}${select(
             'Blend',
@@ -5323,10 +5673,10 @@
             h += `<h4>Text</h4>${select('Text style', 'ts', e0.ts || '', [['', 'None'], ...Object.entries(doc.ds.styles).map(([k, s]) => [k, s.n + ' · design system'])])}<div style="margin-top:8px"></div>${select('Font', 'font', e0.font, fontOptions())}
       <div class="geo" style="margin-top:8px">${num('Size', 'size', e0.size, 'min="4" max="2000" step="1"')}${num('Letter spacing', 'ls', e0.ls, 'step="0.5"')}</div>
       <div class="row" style="margin-top:8px"><button data-tg="bold" aria-pressed="${!!e0.bold}" style="font-weight:700" title="Bold">B</button><button data-tg="it" aria-pressed="${!!e0.it}" style="font-style:italic" title="Italic">I</button><button data-tg="und" aria-pressed="${!!e0.und}" style="text-decoration:underline" title="Underline">U</button><button data-tg="strike" aria-pressed="${!!e0.strike}" style="text-decoration:line-through" title="Strikethrough">S</button><button data-tg="up" aria-pressed="${!!e0.up}" title="Uppercase">AA</button></div>
-      <div style="margin-top:6px">${segm('align', e0.align, [
-        ['left', 'Left'],
-        ['center', 'Centre'],
-        ['right', 'Right'],
+      <div style="margin-top:8px">${segm('align', e0.align, [
+        ['left', 'Align words left', 'tx_left'],
+        ['center', 'Centre words', 'tx_center'],
+        ['right', 'Align words right', 'tx_right'],
       ])}</div>
       <div style="margin-top:8px">${range('Line height', 'lh', e0.lh, 0.7, 2.5, 0.05)}</div>
       <div style="margin-top:8px"></div>${colorField('Colour', 'color', e0.color)}${
@@ -5407,13 +5757,6 @@
             h += `<h4>Mask</h4><button data-act="maskwith" style="width:100%">Mask the photo with this shape</button><p class="note" style="margin:6px 0 0">The photo is cut to the shape's outline, and the shape is removed.</p>`;
           if (one && one.type === 'vec')
             h += `<h4>Pen shape</h4><div class="row"><button data-act="vecedit">Edit points</button><button data-act="vecclose">${one.closed ? 'Open the path' : 'Close the path'}</button></div>`;
-          if (S.length) {
-            const a0 = e0.an,
-              mixed = S.some((e) => (e.an && e.an.k) !== (a0 && a0.k));
-            h += `<h4>Animation</h4>${select('When presenting or in video', 'an.k', mixed ? '' : a0 ? a0.k : 'none', [...(mixed ? [['', 'Mixed']] : []), ['none', 'None'], ...Object.entries(ANIMS)])}
-      ${a0 ? `<div class="geo" style="margin-top:8px">${num('Delay (s)', 'an.d', a0.d, 'min="0" max="30" step="0.1"')}${num('Duration (s)', 'an.t', a0.t, 'min="0.1" max="10" step="0.1"')}</div>` : ''}
-      <div class="row" style="margin-top:6px"><button data-act="animprev">Preview</button></div>`;
-          }
           if (one && SHAPEY[one.type] && !labelFor(one.id))
             h += `<h4>Words</h4><button data-act="addlabel" style="width:100%">Add words inside this shape</button>`;
           if (one && one.type === 'qr') {
@@ -5465,8 +5808,8 @@
           }
           if (one && one.type === 'table') {
             h += `<h4>Table</h4><div class="row"><button class="primary" data-act="editcells">Edit cells</button></div>
-      <div class="row" style="margin-top:6px"><button data-act="addrow">+ Row</button><button data-act="addcol">+ Column</button><button data-act="delrow">− Row</button><button data-act="delcol">− Column</button></div>
-      <div class="row" style="margin-top:6px"><button data-tg="hdr" aria-pressed="${!!one.hdr}">Header row</button><button data-tg="zebra" aria-pressed="${!!one.zebra}">Stripes</button><button data-tg="vlines" aria-pressed="${!!one.vlines}">Column lines</button></div>
+      <div class="geo" style="margin-top:6px;gap:6px"><button data-act="addrow">+ Row</button><button data-act="addcol">+ Column</button><button data-act="delrow">− Row</button><button data-act="delcol">− Column</button></div>
+      <div class="row" style="margin-top:6px"><button data-tg="hdr" aria-pressed="${!!one.hdr}" title="Style the first row as a header">Header</button><button data-tg="zebra" aria-pressed="${!!one.zebra}">Stripes</button><button data-tg="vlines" aria-pressed="${!!one.vlines}" title="Lines between the columns">Lines</button></div>
       <div style="margin-top:8px">${segm('align', one.align, [
         ['left', 'Left'],
         ['center', 'Centre'],
@@ -5504,26 +5847,18 @@
             h += `<div class="geo">${num('Offset X', 'sh.x', s.x, 'step="1"')}${num('Offset Y', 'sh.y', s.y, 'step="1"')}</div>
       <div style="margin-top:8px">${range('Blur', 'sh.b', s.b, 0, 200, 1, 'px')}${range('Strength', 'sh.o', s.o, 0, 1, 0.01)}</div><div style="margin-top:8px"></div>${colorField('Shadow colour', 'sh.c', s.c)}`;
           }
-          h += `<h4>Align ${one || grp ? 'to page' : 'to each other'}</h4><div class="row">${[
-            ['l', 'Left'],
-            ['c', 'Centre'],
-            ['r', 'Right'],
-          ]
-            .map(([a, t]) => `<button data-act="al" data-arg="${a}">${t}</button>`)
-            .join('')}</div>
-    <div class="row" style="margin-top:6px">${[
-      ['t', 'Top'],
-      ['m', 'Middle'],
-      ['b', 'Bottom'],
-    ]
-      .map(([a, t]) => `<button data-act="al" data-arg="${a}">${t}</button>`)
-      .join('')}</div>
-    ${S.length > 2 && !grp ? `<div class="row" style="margin-top:6px"><button data-act="dist" data-arg="h">Space evenly ↔</button><button data-act="dist" data-arg="v">Space evenly ↕</button></div>` : ''}
-    <h4>Arrange</h4><div class="row"><button data-act="up">Forward</button><button data-act="down">Backward</button></div>
+          h += `<h4>Arrange</h4><div class="row"><button data-act="up">Forward</button><button data-act="down">Backward</button></div>
     <div class="row" style="margin-top:6px"><button data-act="top">To front</button><button data-act="bottom">To back</button></div>
     <h4>Item</h4><div class="row"><button data-act="dup">Duplicate</button>${S.length > 1 && !grp ? '<button data-act="group">Group</button>' : ''}${S.some((e) => e.g) ? '<button data-act="ungroup">Ungroup</button>' : ''}</div>
     <div class="row" style="margin-top:6px"><button data-act="lock">${all((e) => e.lock) ? 'Unlock' : 'Lock'}</button><button data-act="del">Delete</button></div>
     <div class="row" style="margin-top:6px">${one ? '<button data-act="copystyle">Copy style</button>' : ''}<button data-act="pastestyle" ${styleClip ? '' : 'disabled'}>Paste style</button></div>`;
+          if (S.length) {
+            const a0 = e0.an,
+              mixed = S.some((e) => (e.an && e.an.k) !== (a0 && a0.k));
+            h += `<h4>Animation</h4>${select('When presenting or in video', 'an.k', mixed ? '' : a0 ? a0.k : 'none', [...(mixed ? [['', 'Mixed']] : []), ['none', 'None'], ...Object.entries(ANIMS)])}
+      ${a0 ? `<div class="geo" style="margin-top:8px">${num('Delay (s)', 'an.d', a0.d, 'min="0" max="30" step="0.1"')}${num('Duration (s)', 'an.t', a0.t, 'min="0.1" max="10" step="0.1"')}</div>` : ''}
+      <div class="row" style="margin-top:6px"><button data-act="animprev">Preview</button></div>`;
+          }
           if (one) {
             const lk = one.link || '',
               isPage = lk.startsWith('#page:'),
@@ -8964,11 +9299,13 @@
             const m = b.dataset.m,
               menu = b.closest('.mlist');
             const where = menu ? document.querySelector(`[data-menu="${menu.id}"]`)?.textContent.trim() || 'Menu' : 'Menu';
-            const lab = [...b.childNodes]
-              .filter((n) => n.nodeType === 3 || n.tagName !== 'KBD')
-              .map((n) => n.textContent)
-              .join('')
-              .trim();
+            const lab =
+              b.dataset.n ||
+              [...b.childNodes]
+                .filter((n) => n.nodeType === 3 || n.tagName !== 'KBD')
+                .map((n) => n.textContent)
+                .join('')
+                .trim();
             if (typeof MENU[m] === 'function' && !b.disabled) add(lab, where, () => MENU[m]());
           });
           document
@@ -8995,7 +9332,7 @@
                 }
               add(
                 lab,
-                head ? where + ' › ' + head : where,
+                head && head !== where ? where + ' › ' + head : where,
                 () => {
                   tab && tab.click();
                   b.click();
@@ -9004,6 +9341,7 @@
               );
             });
           });
+          $$('#pacts button').forEach((b) => !b.disabled && add(b.title, 'Pages', () => b.click(), 'page'));
           add('Theme: follow the computer', 'View', () => setTheme('system'), 'dark light mode appearance');
           add('Theme: dark', 'View', () => setTheme('dark'), 'dark mode night appearance');
           add('Theme: light', 'View', () => setTheme('light'), 'light mode appearance');
@@ -9018,6 +9356,24 @@
             s += i === 0 ? 30 : it.label.toLowerCase().startsWith(w) ? 25 : it.kw.includes(' ' + w) ? 12 : 4;
           }
           return s - it.label.length / 100;
+        }
+        // Before anything is typed: what this person ran last, then where most people start.
+        const CMD_START = [
+          'New design…',
+          'My designs…',
+          'Create a diagram from text…',
+          'Find and replace…',
+          'Check design…',
+          'This page as PNG',
+          'All pages as PDF',
+          'Keyboard shortcuts',
+        ];
+        function cmdStart(items) {
+          const last = lsGet('draftboard.cmds', []),
+            find = (l) => items.find((it) => it.label === l),
+            a = (Array.isArray(last) ? last : []).map(find).filter(Boolean).slice(0, 4),
+            b = CMD_START.map(find).filter((it) => it && !a.includes(it));
+          return [...a.map((it) => ({ ...it, g: 'Used recently' })), ...b.map((it) => ({ ...it, g: 'Good places to start' }))];
         }
         function openCmd() {
           if ($('#cmdk')) {
@@ -9039,18 +9395,19 @@
             at = 0;
           const draw = () => {
             const q = inp.value.trim().toLowerCase();
-            list = items
+            list = (q ? items : [])
               .map((it) => [cmdScore(it, q), it])
               .filter(([s]) => s > 0)
               .sort((a, b) => b[0] - a[0])
               .slice(0, 12)
               .map((x) => x[1]);
+            if (!q) list = cmdStart(items);
             at = Math.min(at, Math.max(0, list.length - 1));
             ul.innerHTML = list.length
               ? list
                   .map(
                     (it, i) =>
-                      `<li role="option" id="cmdk-${i}" data-i="${i}" aria-selected="${i === at}"><b>${esc(it.label)}</b><span>${esc(it.where)}</span></li>`,
+                      `${it.g && it.g !== list[i - 1]?.g ? `<li class="hh" role="presentation">${it.g}</li>` : ''}<li role="option" id="cmdk-${i}" data-i="${i}" aria-selected="${i === at}"><b>${esc(it.label)}</b><span>${esc(it.where)}</span></li>`,
                   )
                   .join('')
               : '<li class="none">Nothing matches</li>';
@@ -9059,7 +9416,10 @@
           const run = (i) => {
             const it = list[i];
             closeCmd();
-            if (it) setTimeout(() => it.run(), 0);
+            if (!it) return;
+            const last = lsGet('draftboard.cmds', []);
+            lsSet('draftboard.cmds', [it.label, ...(Array.isArray(last) ? last : []).filter((l) => l !== it.label)].slice(0, 6));
+            setTimeout(() => it.run(), 0);
           };
           inp.oninput = () => {
             at = 0;
@@ -13487,7 +13847,7 @@
                 k,
                 s,
               ]) => `<div class="dsstyle"><button class="dsprev" data-dsadd="${k}" title="Add ${s.n} text" style="font-family:'${ds.fonts[s.f]}',sans-serif;font-weight:${s.b ? 700 : 400};${s.up ? 'text-transform:uppercase;letter-spacing:.06em;' : ''}">${s.n}</button>
-    <label class="f"><span>Size px</span><input type="number" data-dss="${k}" value="${Math.round(s.s * doc.w)}" min="4" max="2000"></label>
+    <label class="f"><span>Size (px)</span><input type="number" data-dss="${k}" value="${Math.round(s.s * doc.w)}" min="4" max="2000"></label>
     <label class="f"><span>Font</span><select data-dsf="${k}"><option value="head" ${s.f === 'head' ? 'selected' : ''}>Heading</option><option value="body" ${s.f === 'body' ? 'selected' : ''}>Body</option></select></label>
     <button class="mini" data-dsb="${k}" aria-pressed="${s.b}" title="Bold">B</button></div>`,
             )
@@ -13674,7 +14034,7 @@
                     `<li data-row role="button" tabindex="0" data-goc="${pi}:${c.id}" class="${c.done ? 'done' : ''}"><small>Page ${pi + 1} · #${ci + 1} · ${esc(c.by || 'Someone')} · ${ago(c.at)}${c.done ? ' · resolved' : ''}${c.rep?.length ? ` · ${c.rep.length} repl${c.rep.length === 1 ? 'y' : 'ies'}` : ''}</small><span>${esc(c.t)}</span></li>`,
                 )
                 .join('')
-            : `<li class="empty">${all.length ? 'No open comments.' : 'No comments yet.'}</li>`;
+            : `<li class="empty">${all.length ? 'No open comments.' : 'No comments yet. Choose Add a comment, then click the page where it belongs.'}</li>`;
           $('#b-cmt').setAttribute('aria-pressed', tool === 'comment');
           $('#b-cmt').textContent = tool === 'comment' ? 'Click the page to place it… (Esc to stop)' : 'Add a comment';
         }
@@ -15476,7 +15836,9 @@ addEventListener('resize', fit); fit();
             },
             true,
           );
+        addEventListener('keydown', (e) => e.key === 'Tab' && vp.classList.remove('ptr'), true);
         vp.addEventListener('pointerdown', (e) => {
+          vp.classList.add('ptr');
           if (e.button !== 0) return;
           $('#ctx').hidden = true;
           if (editing) {
@@ -15785,7 +16147,8 @@ addEventListener('resize', fit); fit();
               o = drag.o,
               cx = o.x + o.w / 2,
               cy = o.y + o.h / 2;
-            let ang = (Math.atan2(p.y - cy, p.x - cx) * 180) / Math.PI + 90;
+            // by how far the pointer has gone round, so it does not matter where the handle sits
+            let ang = o.rot + ((Math.atan2(p.y - cy, p.x - cx) - Math.atan2(drag.p0.y - cy, drag.p0.x - cx)) * 180) / Math.PI;
             if (e.shiftKey) ang = Math.round(ang / 15) * 15;
             else {
               const n = Math.round(ang / 45) * 45;
@@ -17363,7 +17726,7 @@ addEventListener('resize', fit); fit();
         // draw pane
         $('#pensw').innerHTML =
           SWATCHES.map((c) => `<button data-pc="${c}" style="background:${c}" aria-label="Pen ${c}"></button>`).join('') +
-          `<input type="color" id="penc" aria-label="Custom pen colour" style="width:100%;height:100%;border:0;padding:0;background:none">`;
+          `<input type="color" id="penc" aria-label="Custom pen colour" style="width:100%;height:100%;min-height:34px;border:0;padding:0;background:none">`;
         function syncPen() {
           $('#penw').value = pen.w;
           $('#penw-o').textContent = pen.w;
@@ -17768,6 +18131,7 @@ addEventListener('resize', fit); fit();
         function openMenu(b, first) {
           closeMenus();
           const m = $('#' + b.dataset.menu);
+          if (m.id === 'm-export') $('#x-sel').hidden = !sel.length;
           m.hidden = false;
           b.setAttribute('aria-expanded', 'true');
           if (first) m.querySelector('button:not([hidden]):not([disabled])')?.focus();
@@ -17781,6 +18145,7 @@ addEventListener('resize', fit); fit();
           m.setAttribute('aria-label', b.textContent.trim());
           m.querySelectorAll('button').forEach((x) => {
             if (!x.hasAttribute('role')) x.setAttribute('role', 'menuitem');
+            if (x.closest('.xg')) x.setAttribute('aria-label', x.dataset.n);
             x.tabIndex = -1;
           });
           m.querySelectorAll('small').forEach((x) => x.setAttribute('role', 'presentation'));
@@ -17793,9 +18158,11 @@ addEventListener('resize', fit); fit();
             return openMenu(b, true);
           }
           if (!m) return;
-          const L = [...m.querySelectorAll('button')].filter((x) => !x.hidden && !x.disabled),
-            i = L.indexOf(e.target);
-          const to = { ArrowDown: (i + 1) % L.length, ArrowUp: (i - 1 + L.length) % L.length, Home: 0, End: L.length - 1 }[e.key];
+          const L = [...m.querySelectorAll('button')].filter((x) => !x.closest('[hidden]') && !x.disabled),
+            i = L.indexOf(e.target),
+            next = (i + 1) % L.length,
+            back = (i - 1 + L.length) % L.length;
+          const to = { ArrowDown: next, ArrowRight: next, ArrowUp: back, ArrowLeft: back, Home: 0, End: L.length - 1 }[e.key];
           if (to !== undefined) {
             e.preventDefault();
             e.stopPropagation();
@@ -17806,9 +18173,9 @@ addEventListener('resize', fit); fit();
           } else if (e.key === 'Tab') closeMenus(true);
           else if (e.key.length === 1 && !e.ctrlKey && !e.metaKey && e.key !== ' ') {
             const k = e.key.toLowerCase(),
-              next = [...L.slice(i + 1), ...L.slice(0, i + 1)].find((x) => x.textContent.trim().toLowerCase().startsWith(k));
+              hit = [...L.slice(i + 1), ...L.slice(0, i + 1)].find((x) => x.textContent.trim().toLowerCase().startsWith(k));
             e.stopPropagation();
-            if (next) next.focus();
+            if (hit) hit.focus();
           }
         });
         $('.rail').addEventListener('keydown', (e) => {
@@ -17896,7 +18263,7 @@ addEventListener('resize', fit); fit();
           );
         }
         function presetPicker(w, h) {
-          return `<div class="presets">${PRESETS.map((p, i) => `<label><input type="radio" name="p" value="${i}" ${p.w === w && p.h === h ? 'checked' : ''}>${p.n}<small>${p.w} × ${p.h}</small></label>`).join('')}</div>
+          return `<div class="presets">${PRESETS.map((p, i) => `<label><input type="radio" name="p" value="${i}" ${p.w === w && p.h === h ? 'checked' : ''}><i style="${p.w >= p.h ? 'width:24px' : 'height:24px'};aspect-ratio:${p.w}/${p.h}"></i><span>${p.n.replace(/, \d+ dpi$/, '')}<small>${p.w} × ${p.h}${p.dpi ? `, ${p.dpi} dpi` : ''}</small></span></label>`).join('')}</div>
     <div class="geo"><label class="f"><span>Width (px)</span><input type="number" name="w" min="16" max="8000" value="${w}"></label><label class="f"><span>Height (px)</span><input type="number" name="h" min="16" max="8000" value="${h}"></label></div>
     <input type="hidden" name="dpi" value="${doc ? doc.dpi : 96}">`;
         }
@@ -19754,6 +20121,8 @@ addEventListener('resize', fit); fit();
               tplList = [];
             }
           }
+          // your own templates lead once there are some; until then the starters do
+          $('#pane-templates').insertBefore($('#mytpls'), tplList.length ? $('#starttpls') : $('#starttpls').nextElementSibling);
           const ok = (t) => /^data:image\/(jpeg|png);base64,[A-Za-z0-9+/=]+$/.test(t || '');
           box2.innerHTML = tplList.length
             ? tplList
@@ -19763,7 +20132,7 @@ addEventListener('resize', fit); fit();
                     `<div class="ttpl"><button class="tpl" type="button" data-ttpl="${esc(t.id)}" title="Add as a new page"><img alt="" src="${ok(t.thumb) ? t.thumb : 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}"><span>${esc(t.name)}</span></button>${t.canDelete ? `<button type="button" class="x" data-tdel="${esc(t.id)}" aria-label="Delete template ${esc(t.name)}">×</button>` : ''}</div>`,
                 )
                 .join('')
-            : `<p class="note" style="grid-column:1/-1;margin:0">None yet. Design a page, then choose <b>Save this page as a template</b>.</p>`;
+            : `<p class="note" style="grid-column:1/-1;margin:0">Nothing saved yet. Save a page you like and it waits here for your next design.</p>`;
         }
         async function deleteTemplate(id) {
           const t = (tplList || []).find((x) => x.id === id);
@@ -21804,7 +22173,7 @@ addEventListener('resize', fit); fit();
             'My data on the team server',
             `<p style="margin:0 0 10px">You are signed in as <b>${esc(a.user)}</b>. You own ${n(a.designs, 'shared design')}${a.deletedDesigns ? `, ${a.deletedDesigns} more in Recently deleted,` : ''} and ${n(a.templates, 'template')}.</p>
     <p style="margin:0 0 6px"><button type="button" data-v="dl">Download a copy of my data</button></p>
-    <h2 class="sub">Delete my data</h2><p style="margin:0 0 8px">Permanently deletes the designs you own <b>for everyone</b>, with their versions, and your templates. In other people's designs, your name is removed from comments and versions. Backups the server already made are replaced over time. Your sign-in itself is removed by whoever runs the server.</p>
+    <h2 class="sub">Delete my data</h2><p style="margin:0 0 8px">Permanently deletes the designs you own <b>for everyone</b>, with their versions, and your templates. In other people's designs, your name is removed from comments and versions. Backups the server already made are replaced over time.${a.logDays ? ` The server's security log keeps your name for ${a.logDays > 60 ? `about ${Math.round(a.logDays / 30)} months` : `${a.logDays} days`}.` : ''} Your sign-in itself is removed by whoever runs the server.</p>
     <label class="f"><span>To delete, type <b>${esc(a.user)}</b></span><input type="text" name="c" autocomplete="off"></label>`,
             [
               { label: 'Close', v: 'x', primary: true },

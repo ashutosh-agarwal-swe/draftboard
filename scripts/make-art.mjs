@@ -106,7 +106,8 @@ const DESIGNS = {
 
 const S = await open();
 const p = await S.page();
-for (const [name, d] of Object.entries(DESIGNS)) {
+// `node scripts/make-art.mjs editor` redraws only the pictures of the editor, for when its look changes
+for (const [name, d] of process.argv[2] === 'editor' ? [] : Object.entries(DESIGNS)) {
   const [w, h] = d.size;
   const data = await p.ev(`(async () => {
     loadDoc(newDoc(${w}, ${h})); page().bg = ${JSON.stringify(d.bg)};
@@ -122,27 +123,39 @@ for (const [name, d] of Object.entries(DESIGNS)) {
 }
 if (p.errors.length) throw new Error(p.errors.join('\n'));
 
-// The editor itself, with one of the designs open
-const shot = await S.page({ viewport: { width: 1440, height: 900 }, colorScheme: 'light', deviceScaleFactor: 1.5 });
-const d = DESIGNS.poster;
-await shot.ev(
-  `(() => { loadDoc(newDoc(${d.size})); doc.name = 'Low Tide poster'; $('#docname').value = doc.name; page().bg = ${JSON.stringify(d.bg)}; for (const [t, o] of ${JSON.stringify(d.els)}) els().push(mk(t, o)); done(); fitZoom(); sel = [els()[0].id]; render(); })()`,
-);
-await shot.click('[data-tab=shapes]');
-await shot.ev(`(sel = [els()[0].id], render(), 0)`);
-await shot.waitForFunction(() => /Saved/.test(document.querySelector('#savest').textContent));
-await shot.waitForTimeout(700);
-const png = (await shot.screenshot()).toString('base64');
-const webp = await shot.evaluate(async (b) => {
-  const i = new Image();
-  i.src = `data:image/png;base64,${b}`;
-  await i.decode();
-  const c = document.createElement('canvas');
-  c.width = 1800;
-  c.height = 1125;
-  c.getContext('2d').drawImage(i, 0, 0, 1800, 1125);
-  return c.toDataURL('image/webp', 0.86);
-}, png);
-fs.writeFileSync(path.join(OUT, 'editor.webp'), Buffer.from(webp.split(',')[1], 'base64'));
-console.log('editor', fs.statSync(path.join(OUT, 'editor.webp')).size);
+// The editor itself, with one of the designs open: light and dark, on a computer and on a phone
+for (const [file, colorScheme, w, h, scale] of [
+  ['editor', 'light', 1440, 900, 1.25],
+  ['editor-dark', 'dark', 1440, 900, 1.25],
+  ['editor-phone', 'light', 390, 720, 2],
+  ['editor-phone-dark', 'dark', 390, 720, 2],
+]) {
+  const phone = w < 600,
+    shot = await S.page({ viewport: { width: w, height: h }, colorScheme, deviceScaleFactor: 2, hasTouch: phone, isMobile: phone }),
+    d = DESIGNS.poster;
+  await shot.ev(
+    `(() => { loadDoc(newDoc(${d.size})); doc.name = 'Low Tide poster'; $('#docname').value = doc.name; page().bg = ${JSON.stringify(d.bg)}; for (const [t, o] of ${JSON.stringify(d.els)}) els().push(mk(t, o)); done(); fitZoom(); render(); })()`,
+  );
+  if (!phone) await shot.click('[data-tab=shapes]');
+  await shot.ev(`(sel = ${phone ? '[]' : '[els()[0].id]'}, render(), 0)`);
+  await shot.waitForFunction(() => /Saved/.test(document.querySelector('#savest').textContent));
+  await shot.waitForTimeout(700);
+  const png = (await shot.screenshot()).toString('base64');
+  const webp = await shot.evaluate(
+    async ([b, cw, ch]) => {
+      const i = new Image();
+      i.src = `data:image/png;base64,${b}`;
+      await i.decode();
+      const c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      c.getContext('2d').drawImage(i, 0, 0, cw, ch);
+      return c.toDataURL('image/webp', 0.86);
+    },
+    [png, w * scale, h * scale],
+  );
+  fs.writeFileSync(path.join(OUT, `${file}.webp`), Buffer.from(webp.split(',')[1], 'base64'));
+  console.log(file, fs.statSync(path.join(OUT, `${file}.webp`)).size);
+  await shot.done();
+}
 await S.close();

@@ -147,4 +147,97 @@ test('the new arranging tools', async () => {
   await p.click('#modal button.primary');
   assert.deepEqual(await p.ev(`[els().length, new Set(els().map(e => e.x)).size, els()[1].x]`), [12, 4, 160]);
 });
+test('a colour is offered once, in a named group, and the one in use is marked', async () => {
+  await p.ev(
+    `(() => { loadDoc(newDoc(1000, 1000)); const a = mk('rect', { fill: '#2563eb' }), t = mk('table'); els().push(a, t); savedColors.length = 0; savedColors.push('#00aa88'); done(); sel = [a.id]; render(); renderInspector(true); })()`,
+  );
+  const L = await p.$$eval('#insp .swd:first-of-type button', (B) =>
+    B.map((b) => [b.style.backgroundColor, b.getAttribute('aria-pressed')]),
+  );
+  assert.equal(new Set(L.map((x) => x[0])).size, L.length, 'no repeats');
+  assert.deepEqual(
+    L.filter((x) => x[1] === 'true').map((x) => x[0]),
+    ['rgb(37, 99, 235)'],
+  );
+  assert.deepEqual(await p.$$eval('#insp .swd:first-of-type .swg > span', (S) => S.map((x) => x.textContent)), [
+    'Brand',
+    'Saved',
+    'In use',
+    'Basics',
+  ]);
+  await p.click('#insp [data-tok="0"]');
+  assert.equal(await p.ev('els()[0].fill === doc.ds.colors[0].c && els()[0].tk.fill === 0'), true, 'a brand colour stays linked');
+  await p.ev('(sel = [els()[1].id], render(), renderInspector(true))');
+  assert.equal(await p.locator('#insp .swd[open]').count(), 1, 'a table has six colours; only the first opens by itself');
+  await p.click('#insp .swd:not([open]) summary >> nth=0');
+  await p.ev('renderInspector(true)');
+  assert.equal(await p.locator('#insp .swd[open]').count(), 2, 'one you open stays open');
+});
+test('rotating starts from where the item is, clear of the connector dot', async () => {
+  await p.ev(
+    `(() => { loadDoc(newDoc(1000, 1000)); els().push(mk('rect', { x: 300, y: 300, w: 300, h: 200, rot: 20 })); done(); sel = [els()[0].id]; render(); })()`,
+  );
+  const h = await p.locator('.hd-rot').boundingBox(),
+    x = h.x + h.width / 2,
+    y = h.y + h.height / 2;
+  await p.mouse.move(x, y);
+  await p.mouse.down();
+  await p.mouse.move(x + 1, y);
+  assert.ok(Math.abs((await p.ev('els()[0].rot')) - 20) < 1.5, 'no jump');
+  await p.mouse.move(x + 120, y + 90, { steps: 5 });
+  await p.mouse.up();
+  assert.ok((await p.ev('els()[0].rot')) > 60);
+  await p.ev('(els()[0].rot = 0, done())');
+  const [r, d] = [await p.locator('.hd-rot').boundingBox(), await p.locator('.chd[data-cside=t]').boundingBox()];
+  assert.ok(r.x > d.x + d.width, 'the two handles do not overlap');
+});
+test('the ring around the page is for the keyboard', async () => {
+  const ring = () => p.evaluate(() => getComputedStyle(document.querySelector('#vp')).outlineStyle);
+  await p.mouse.click(500, 200);
+  assert.equal(await p.evaluate(() => document.activeElement.id), 'vp');
+  assert.equal(await ring(), 'none');
+  await p.focus('#z-in');
+  await p.keyboard.press('Tab');
+  await p.focus('#vp');
+  assert.notEqual(await ring(), 'none');
+});
+test('Export shows the selection only when there is one, and the arrow keys skip what is hidden', async () => {
+  await p.ev('(sel = [], render())');
+  await p.focus('[data-menu=m-export]');
+  await p.keyboard.press('ArrowDown');
+  assert.equal(await p.isVisible('#x-sel'), false);
+  for (let i = 0; i < 5; i++) await p.keyboard.press('ArrowRight');
+  assert.equal(await p.evaluate(() => document.activeElement.dataset.m), 'pdf');
+  await p.keyboard.press('Escape');
+  await p.ev('(sel = [els()[0].id], render())');
+  await p.click('[data-menu=m-export]');
+  assert.equal(await p.isVisible('#x-sel'), true);
+  assert.equal(await p.getAttribute('[data-m=svg]', 'aria-label'), 'This page as SVG');
+  await p.keyboard.press('Escape');
+});
+test('command search starts with what was used last, and tells the two SVG exports apart', async () => {
+  await p.evaluate(() => localStorage.removeItem('draftboard.cmds'));
+  const rows = () => p.$$eval('#cmdk li', (L) => L.map((l) => (l.querySelector('b') || l).textContent));
+  await p.keyboard.press('ControlOrMeta+K');
+  assert.deepEqual((await rows()).slice(0, 2), ['Good places to start', 'New design…']);
+  await p.fill('#cmdk input', 'svg');
+  assert.ok((await rows()).includes('This page as SVG'));
+  assert.ok((await rows()).includes('The selection as SVG'));
+  await p.fill('#cmdk input', 'open layers');
+  await p.keyboard.press('Enter');
+  await p.waitForSelector('#layers', { state: 'visible' });
+  await p.keyboard.press('ControlOrMeta+K');
+  assert.deepEqual((await rows()).slice(0, 2), ['Used recently', 'Open Layers']);
+  await p.keyboard.press('Escape');
+});
+test('your own templates come before the starters once you have some', async () => {
+  await p.click('[data-tab=templates]');
+  const mineFirst = () =>
+    p.evaluate(() => !!(document.querySelector('#mytpls').compareDocumentPosition(document.querySelector('#starttpls')) & 4));
+  await p.ev('(tplList = [], renderTeamTemplates())');
+  assert.equal(await mineFirst(), false);
+  await p.ev(`(tplList = [{ id: 'x', name: 'Mine' }], renderTeamTemplates())`);
+  assert.equal(await mineFirst(), true);
+  await p.ev('(tplList = null, renderTeamTemplates())');
+});
 test('no errors', () => assert.deepEqual(p.errors, []));

@@ -249,7 +249,7 @@ There are two limitations to know about. Version history and Recently deleted co
 
 | Setting | Default | What it does |
 |---|---|---|
-| `DRAFTBOARD_TOKENS` | (none) | `name:token,name:token`, one token per person. Names appear on cursors and in the server log, and are what "Who can open this design" uses. Each token must be at least 24 characters. |
+| `DRAFTBOARD_TOKENS` | (none) | `name:token,name:token`, one token per person. Names appear on cursors and in the server log, and are what "Who can open this design" uses. Each token must be at least 24 characters. `node server/draftboard-server.mjs token ana 2027-06-30` makes one that ends that day, and a line for this setting that holds only its hash. |
 | `DRAFTBOARD_TOKEN` | (none) | One shared token for everyone. Everyone is then the same person, so per-design access is off and anyone can do everything. |
 | `DRAFTBOARD_USER_HEADER` | (none) | Trust a sign-in proxy that puts the user's name in this header, for example `X-Forwarded-User`. Allowed only with `HOST=127.0.0.1`, and the proxy **must** overwrite any value the browser sends. |
 | `DRAFTBOARD_TRUST_PROXY` | off | `1` reads the visitor's IP from the rightmost `X-Forwarded-For` entry for sign-in and request rate limits. Allowed only with `HOST=127.0.0.1` behind a trusted reverse proxy. |
@@ -267,6 +267,8 @@ There are two limitations to know about. Version history and Recently deleted co
 | `DRAFTBOARD_SNAPSHOT_MINUTES` | 60 | How often a version is kept automatically while people edit. |
 | `DRAFTBOARD_HSTS` | off | `1` adds an HSTS header. Turn it on once HTTPS works. |
 | `DRAFTBOARD_BACKUP_DIR` | off | A folder for automatic backups. Use another disk. See [Backups](#backups). |
+| `DRAFTBOARD_BACKUP_KEY` | off | Encrypts backups (AES-256-GCM). At least 24 characters. **Keep a copy somewhere other than the server and the backups: without it, nobody can open them.** |
+| `DRAFTBOARD_AUDIT_DAYS` | 400 | How long the [security log](#the-security-log) is kept, a whole month at a time. `0` switches it off. |
 | `DRAFTBOARD_BACKUP_HOURS`, `DRAFTBOARD_BACKUP_KEEP` | 24, 14 | How often to back up, and how many copies to keep. |
 | `DRAFTBOARD_ALERT_WEBHOOK` | off | An `https://` address told when something needs attention, in the format Slack uses (`{"text": "…"}`): a crash, repeated errors, a failed backup, nearly full storage, or many failed sign-ins. At most one message an hour of each kind. |
 | `DRAFTBOARD_LOG` | text | `json` writes one JSON object per line, for log collectors. |
@@ -274,7 +276,7 @@ There are two limitations to know about. Version history and Recently deleted co
 | `DRAFTBOARD_METRICS_TOKEN` | off | Turns on `/metrics` in the Prometheus format. At least 24 characters, sent as `Authorization: Bearer …`. |
 | `DRAFTBOARD_TELEMETRY` | on | `0` stops counting which features are used and recording editor errors on this server. Nothing is ever sent elsewhere, counts carry no names, and browsers that ask not to be tracked are left out. |
 | `DRAFTBOARD_PRIVACY_URL`, `DRAFTBOARD_TERMS_URL` | (none) | Links to your own policies, shown on the About screen. |
-| `DRAFTBOARD_GOOGLE_FONTS` | on | `0` stops the editor contacting Google Fonts. It then uses fonts installed on each computer, so designs may look slightly different. Useful where privacy rules (such as GDPR) apply. |
+| `DRAFTBOARD_GOOGLE_FONTS` | off | `1` loads the editor's fonts from Google, which shows Google each person's IP address. Better: run `node scripts/fetch-fonts.mjs` once, and the server serves them itself. With neither, designs use the fonts on each computer and may look slightly different. (Before version 1.2.0 this was on.) |
 
 Number settings must be plain numbers (`15`, not `15MB`); the server refuses to start otherwise, so a typing mistake can't switch a limit off. Names can be up to 200 characters, so email addresses work.
 
@@ -312,7 +314,7 @@ node server/draftboard-server.mjs restore backups/<file>.db       # stop the ser
 
 Every backup is opened and checked, images included, before it counts. A restore keeps the database it replaces, so it can be undone. Copying `draftboard.db` by hand while the server runs can miss recent changes; don't.
 
-A backup holds everything shared, unencrypted, and it still holds what people have since deleted, until it is itself replaced. Keep a copy on another machine, and treat it like the database. The data folder is created readable only by the account running the server. `.gitignore` keeps both out of Git.
+A backup holds everything shared. Set `DRAFTBOARD_BACKUP_KEY` to encrypt it. It still holds what people have since deleted, until it is itself replaced. Keep a copy on another machine, and treat it like the database. The data folder is created readable only by the account running the server. `.gitignore` keeps both out of Git.
 
 ### Watching over it
 
@@ -320,7 +322,21 @@ A backup holds everything shared, unencrypted, and it still holds what people ha
 
 ### People's data
 
-File › My data on the team server lets each person download everything the server holds about them, or delete it. Deleting removes the designs they own, and takes their name off comments and versions in other people's designs. It needs a token for each person, or single sign-on.
+File › My data on the team server lets each person download what the server holds about them, images included, or delete it. Deleting removes the designs they own, and takes their name off comments and versions in other people's designs. It needs a token for each person, or single sign-on. If a backup from before that is restored, the server deletes them again when it starts, as long as `erasures.jsonl` is still in the backup folder.
+
+An admin can do the same for someone who can't sign in, and list everyone with access. [docs/RUNBOOK.md](docs/RUNBOOK.md#people-and-their-data) shows how.
+
+### The security log
+
+The server records who signed in (once a day each), refused sign-ins, changes to who can open a design, deletions, admins opening designs nobody shared with them, data downloads and erasures, backups and restores. It never records tokens or what is in a design, and it shortens the addresses of refused sign-ins.
+
+It is in `data/audit/`, one file a month, outside the database so that a restore doesn't rewind it. Each line holds a hash of the one before. This finds lines that were changed or removed:
+
+```sh
+node server/draftboard-server.mjs audit
+```
+
+Someone who can write to that folder could still rebuild the whole chain, or cut the end off. With `DRAFTBOARD_LOG=json` the same entries go to the ordinary log, so send that to another machine if it matters.
 
 ## Hosting the editor on GitHub Pages
 
@@ -479,7 +495,7 @@ Draftboard was written from scratch. Contributions must keep it that way ([CONTR
 
 ## Third-party material
 
-- No font files are included in this repository. The 12 font families (Schibsted Grotesk, Inter, Space Grotesk, Montserrat, Oswald, Archivo Black, Bebas Neue, DM Serif Display, Playfair Display, Lora, Caveat and IBM Plex Mono) load from Google Fonts at runtime; all are under the SIL Open Font License 1.1. Without network access, with `DRAFTBOARD_GOOGLE_FONTS=0`, or on the GitHub Pages copy, the editor falls back to fonts installed on each computer. Files exported as HTML or SVG still link to Google Fonts for the people who open them.
+- No font files are included in this repository. The 12 font families (Schibsted Grotesk, Inter, Space Grotesk, Montserrat, Oswald, Archivo Black, Bebas Neue, DM Serif Display, Playfair Display, Lora, Caveat and IBM Plex Mono) load from Google Fonts when you open `index.html` directly; all are under the SIL Open Font License 1.1. On a team server they load from Google only with `DRAFTBOARD_GOOGLE_FONTS=1`. Without them, the editor falls back to fonts installed on each computer. Files exported as HTML or SVG still link to Google Fonts for the people who open them.
 - Fonts that people upload into their own designs are theirs; Draftboard doesn't check their licences.
 - QR Code is a registered trademark of DENSO WAVE INCORPORATED in Japan and other countries. Draftboard's QR encoder was written for this project from the published standard.
 - Diagrams from text accept Mermaid flowchart syntax. Mermaid is MIT-licensed; no Mermaid code is included.

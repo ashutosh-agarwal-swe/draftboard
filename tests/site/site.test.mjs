@@ -198,6 +198,14 @@ test('every section in a contents list exists', () => {
     for (const [, id] of html.matchAll(/href="\/?#([\w-]+)"/g))
       if (at !== '/editor/' && (id !== 'questions' || at === '/')) assert.ok(html.includes(`id="${id}"`), `${at} #${id}`);
 });
+test('the picture of the editor suits the visitor: light or dark, computer or phone', () => {
+  for (const [at, html] of pages.filter(([a]) => a === '/' || a === '/fr/')) {
+    const pic = one(html, /<picture>([\s\S]*?)<\/picture>/g),
+      files = [...pic.matchAll(/(?:srcset|src)="(\/[^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(files, ['/editor-phone-dark.webp', '/editor-phone.webp', '/editor-dark.webp', '/editor.webp'], at);
+    for (const f of files) assert.ok(fs.existsSync(path.join(out, f)), f);
+  }
+});
 test('French pages: plain section addresses, spaces that cannot break, and menu names marked as English', () => {
   for (const at of ['/fr/', '/fr/accessibilite/', '/fr/confidentialite/', '/fr/conditions/']) {
     const html = pages.find(([p]) => p === at)[1];

@@ -13,8 +13,11 @@
 //   node server/draftboard-server.mjs backup  [database] [folder]
 //   node server/draftboard-server.mjs verify  <backup file>
 //   node server/draftboard-server.mjs restore <backup file> [database]     (stop the server first)
+// And: node server/draftboard-server.mjs token <name> [last day]     makes a sign-in
+//      node server/draftboard-server.mjs audit [folder]              checks that the security log is intact
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import zlib from 'node:zlib';
@@ -29,7 +32,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(env.DRAFTBOARD_APP || path.join(HERE, '..', 'index.html'));
 const DATA = path.resolve(env.DRAFTBOARD_DATA || path.join(HERE, '..', 'data', 'draftboard.db'));
 const HOST = env.HOST || '127.0.0.1';
-const VERSION = '1.1.0';
+const VERSION = '1.3.0';
 
 // The first version in each supported line with the security fixes of 9 December 2026.
 const oldNode = (v) => {
@@ -38,12 +41,180 @@ const oldNode = (v) => {
   return least === undefined ? major < 27 : minor < least;
 };
 
+// A setting that isn't a plain number stops the server, instead of quietly switching that limit off.
+const num = (name, d, min = 0) => {
+  const v = env[name];
+  if (v === undefined || v === '') return d;
+  if (!/^\d+(\.\d+)?$/.test(v.trim()) || +v < min) fail(`${name} must be a plain number${min ? ` of at least ${min}` : ''}, such as ${d}`);
+  return +v;
+};
+
+// ---------- the security log ----------
+// Who signed in, who was refused, who changed access, what was deleted for good, and what admins did. One file a month in the audit
+// folder beside the database, so a restore doesn't rewind it. Each line holds the hash of the line before, so a line that was changed or
+// removed later shows up in `audit`. Someone who can write to the folder could redo the whole chain: send the log elsewhere too.
+const AUDIT_DAYS = num('DRAFTBOARD_AUDIT_DAYS', 400); // 0 switches it off
+const auditDirOf = (data) => path.join(path.dirname(data), 'audit');
+const hex = (x) => crypto.createHash('sha256').update(x).digest('hex');
+const auditFiles = (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).filter((f) => /^audit-\d{4}-\d{2}\.jsonl$/.test(f)) : []).sort();
+const auditLines = (dir, f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean);
+const auditPrev = new Map(); // folder -> hash of its last line
+function auditTo(dir, event, extra = {}) {
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  if (!auditPrev.has(dir)) {
+    const last = auditFiles(dir).at(-1);
+    auditPrev.set(dir, last ? hex(auditLines(dir, last).at(-1) || '') : '');
+  }
+  const at = new Date().toISOString(),
+    line = JSON.stringify({ at, event, ...extra, prev: auditPrev.get(dir) });
+  fs.appendFileSync(path.join(dir, `audit-${at.slice(0, 7)}.jsonl`), line + '\n', { mode: 0o600 });
+  auditPrev.set(dir, hex(line));
+}
+function* auditEntries(dir) {
+  for (const f of auditFiles(dir))
+    for (const line of auditLines(dir, f)) {
+      try {
+        yield JSON.parse(line);
+      } catch (_) {} // checkAudit reports it
+    }
+}
+function checkAudit(dir) {
+  const files = auditFiles(dir);
+  if (!files.length) throw new Error(`there is no security log in ${dir}`);
+  let prev = null,
+    n = 0,
+    first = '',
+    last = '';
+  for (const f of files)
+    for (const [i, line] of auditLines(dir, f).entries()) {
+      let e = null;
+      try {
+        e = JSON.parse(line);
+      } catch (_) {}
+      if (!e || (prev !== null && e.prev !== prev))
+        throw new Error(`the security log was changed at or just before line ${i + 1} of ${f}. ${n} entries before that are intact.`);
+      prev = hex(line);
+      first ||= e.at;
+      last = e.at;
+      n++;
+    }
+  return { entries: n, first, last, hash: prev };
+}
+
+// ---------- people who were erased ----------
+// A backup made before someone was erased still holds them. This list lets a restore erase them again. It holds a salted hash, never the name.
+const ERASED = 'erasures.jsonl';
+const erasedHash = (salt, name) => hex(`${salt}\n${name}`);
+const readErased = (file) =>
+  fs.existsSync(file)
+    ? fs
+        .readFileSync(file, 'utf8')
+        .split('\n')
+        .filter(Boolean)
+        .map((l) => JSON.parse(l))
+    : [];
+function mergeErased(from, to) {
+  const have = new Set(readErased(to).map((e) => e.h)),
+    add = readErased(from).filter((e) => !have.has(e.h));
+  if (!add.length) return;
+  fs.mkdirSync(path.dirname(to), { recursive: true, mode: 0o700 });
+  fs.appendFileSync(to, add.map((e) => JSON.stringify(e) + '\n').join(''), { mode: 0o600 });
+}
+
 // ---------- backups ----------
 // A backup is a complete copy of the database made by SQLite itself, so it is consistent even while people are editing.
 // It is opened and checked before it counts as a backup: one that can't be read is worse than none.
 const DATA_TABLES = ['designs', 'keys', 'assets', 'members', 'snapshots', 'templates', 'brand'];
+// With DRAFTBOARD_BACKUP_KEY set, backups are encrypted with AES-256-GCM. The key is stretched with scrypt and a new salt for each file.
+// A changed or cut-off file, or the wrong key, is refused as a whole. Without the key, nobody can open them, you included.
+const BACKUP_KEY = (env.DRAFTBOARD_BACKUP_KEY || '').trim();
+if (BACKUP_KEY && BACKUP_KEY.length < 24) fail('DRAFTBOARD_BACKUP_KEY must be at least 24 characters');
+const SEAL = Buffer.from('DRAFTBK1');
+const SEAL_HEAD = SEAL.length + 16 + 12;
+function isSealed(file) {
+  const fd = fs.openSync(file, 'r'),
+    b = Buffer.alloc(SEAL.length);
+  try {
+    return fs.readSync(fd, b, 0, b.length, 0) === b.length && b.equals(SEAL);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+// Reads a file in pieces, so a big one never has to fit in memory.
+function* pieces(file, from = 0, to = fs.statSync(file).size) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    for (let at = from; at < to;) {
+      const b = Buffer.allocUnsafe(Math.min(1048576, to - at)),
+        n = fs.readSync(fd, b, 0, b.length, at);
+      if (!n) throw new Error(`${file} ended early`);
+      at += n;
+      yield b.subarray(0, n);
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+function seal(file, to) {
+  const salt = crypto.randomBytes(16),
+    iv = crypto.randomBytes(12),
+    head = Buffer.concat([SEAL, salt, iv]),
+    c = crypto.createCipheriv('aes-256-gcm', crypto.scryptSync(BACKUP_KEY, salt, 32), iv).setAAD(head),
+    fd = fs.openSync(to, 'w', 0o600);
+  try {
+    fs.writeSync(fd, head);
+    for (const b of pieces(file)) fs.writeSync(fd, c.update(b));
+    fs.writeSync(fd, c.final());
+    fs.writeSync(fd, c.getAuthTag());
+    fs.fsyncSync(fd);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+// Decrypts, handing over each piece. Nothing handed over may be used until this returns: only then is it known to be genuine.
+function unseal(file, each) {
+  if (!BACKUP_KEY) throw new Error('this backup is encrypted. Set DRAFTBOARD_BACKUP_KEY to the key it was made with.');
+  const size = fs.statSync(file).size,
+    bad = 'the key is wrong, or this backup was damaged or changed';
+  if (size < SEAL_HEAD + 16) throw new Error(bad);
+  const head = Buffer.concat([...pieces(file, 0, SEAL_HEAD)]),
+    d = crypto
+      .createDecipheriv('aes-256-gcm', crypto.scryptSync(BACKUP_KEY, head.subarray(8, 24), 32), head.subarray(24))
+      .setAAD(head)
+      .setAuthTag(Buffer.concat([...pieces(file, size - 16, size)]));
+  for (const b of pieces(file, SEAL_HEAD, size - 16)) each(d.update(b));
+  try {
+    each(d.final());
+  } catch (_) {
+    throw new Error(bad);
+  }
+}
+function unsealTo(file, to) {
+  const fd = fs.openSync(to, 'w', 0o600);
+  try {
+    unseal(file, (b) => fs.writeSync(fd, b));
+  } catch (e) {
+    fs.rmSync(to, { force: true });
+    throw e;
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+// The opened copy lives in a private temporary folder (TMPDIR moves it) and goes as soon as it has been looked at.
+function withOpened(file, look) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'draftboard-')),
+    plain = path.join(dir, 'opened.db');
+  try {
+    unsealTo(file, plain);
+    return look(plain);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+const BACKUP_NAME = /^draftboard-backup-.*\.db(\.enc)?$/;
 function verifyBackup(file) {
   if (!fs.existsSync(file)) throw new Error(`there is no file at ${file}`);
+  if (isSealed(file)) return withOpened(file, verifyBackup);
   const b = new DatabaseSync(file, { readOnly: true });
   try {
     const bad = b
@@ -74,51 +245,89 @@ function verifyBackup(file) {
 }
 function backupTo(source, folder, keep = 14) {
   fs.mkdirSync(folder, { recursive: true, mode: 0o700 });
-  const file = path.join(folder, `draftboard-backup-${new Date().toISOString().replace(/[:.]/g, '-')}.db`),
-    part = file + '.partial';
-  const d = source instanceof DatabaseSync ? source : new DatabaseSync(source, { readOnly: true });
-  try {
-    d.prepare('VACUUM INTO ?').run(part);
-  } finally {
-    if (d !== source) d.close();
-  }
-  fs.chmodSync(part, 0o600);
+  const at = Date.now(),
+    file = path.join(folder, `draftboard-backup-${new Date(at).toISOString().replace(/[:.]/g, '-')}.db${BACKUP_KEY ? '.enc' : ''}`),
+    part = file + '.partial',
+    // the unencrypted copy never touches the backup folder, which may be a network drive or somebody else's disk
+    plain = BACKUP_KEY ? path.join(path.dirname(source), path.basename(file) + '.plain') : part;
   let counts;
   try {
-    counts = verifyBackup(part);
+    const d = new DatabaseSync(source, { readOnly: true });
+    try {
+      d.prepare('VACUUM INTO ?').run(plain);
+    } finally {
+      d.close();
+    }
+    fs.chmodSync(plain, 0o600);
+    const b = new DatabaseSync(plain);
+    b.exec(
+      `CREATE TABLE IF NOT EXISTS backup_info (at INTEGER NOT NULL); DELETE FROM backup_info; INSERT INTO backup_info VALUES (${at}); DROP TABLE IF EXISTS restored;`,
+    );
+    b.close();
+    counts = verifyBackup(plain);
+    if (BACKUP_KEY) {
+      seal(plain, part);
+      const was = crypto.createHash('sha256'),
+        is = crypto.createHash('sha256');
+      for (const x of pieces(plain)) was.update(x);
+      unseal(part, (x) => is.update(x));
+      if (was.digest('hex') !== is.digest('hex')) throw new Error('the encrypted copy does not match');
+    }
   } catch (e) {
     fs.rmSync(part, { force: true });
     throw e;
+  } finally {
+    if (BACKUP_KEY) fs.rmSync(plain, { force: true });
   }
   fs.renameSync(part, file);
+  mergeErased(path.join(auditDirOf(source), ERASED), path.join(folder, ERASED));
   const all = fs
     .readdirSync(folder)
-    .filter((f) => /^draftboard-backup-.*\.db$/.test(f))
+    .filter((f) => BACKUP_NAME.test(f))
     .sort();
   for (const f of all.slice(0, Math.max(0, all.length - keep))) fs.rmSync(path.join(folder, f), { force: true });
   return { file, counts, bytes: fs.statSync(file).size };
 }
 // Puts a backup in place. The database it replaces is kept beside it, so a restore can itself be undone.
 function restoreBackup(file, target) {
-  const counts = verifyBackup(file);
-  let kept = null;
-  if (fs.existsSync(target)) {
-    const d = new DatabaseSync(target);
-    try {
-      d.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA busy_timeout = 500; BEGIN EXCLUSIVE; COMMIT; PRAGMA wal_checkpoint(TRUNCATE);');
-    } catch (_) {
-      throw new Error('the database is in use. Stop the server, then restore.');
-    } finally {
-      d.close();
-    }
-    kept = `${target}.before-restore-${new Date().toISOString().replace(/[:.]/g, '-')}`;
-    fs.renameSync(target, kept);
-    for (const x of ['-wal', '-shm']) fs.rmSync(target + x, { force: true });
-  }
+  if (!fs.existsSync(file)) throw new Error(`there is no file at ${file}`);
   fs.mkdirSync(path.dirname(target), { recursive: true, mode: 0o700 });
-  fs.copyFileSync(file, target);
-  fs.chmodSync(target, 0o600);
-  verifyBackup(target);
+  const next = target + '.restoring';
+  let counts,
+    kept = null;
+  try {
+    if (isSealed(file)) unsealTo(file, next);
+    else fs.copyFileSync(file, next);
+    fs.chmodSync(next, 0o600);
+    counts = verifyBackup(next);
+    // when the backup was made, so the server knows which erasures came later
+    const b = new DatabaseSync(next),
+      info = b.prepare("SELECT 1 FROM sqlite_master WHERE name = 'backup_info'").get() && b.prepare('SELECT at FROM backup_info').get(),
+      named = /backup-(\d{4}-\d\d-\d\d)T(\d\d)-(\d\d)-(\d\d)/.exec(path.basename(file)),
+      at = info ? info.at : named ? Date.parse(`${named[1]}T${named[2]}:${named[3]}:${named[4]}Z`) : 0;
+    b.exec(
+      `CREATE TABLE IF NOT EXISTS restored (backup_at INTEGER NOT NULL); DELETE FROM restored; INSERT INTO restored VALUES (${at || 0});`,
+    );
+    b.close();
+    if (fs.existsSync(target)) {
+      const d = new DatabaseSync(target);
+      try {
+        d.exec('PRAGMA locking_mode = EXCLUSIVE; PRAGMA busy_timeout = 500; BEGIN EXCLUSIVE; COMMIT; PRAGMA wal_checkpoint(TRUNCATE);');
+      } catch (_) {
+        throw new Error('the database is in use. Stop the server, then restore.');
+      } finally {
+        d.close();
+      }
+      kept = `${target}.before-restore-${new Date().toISOString().replace(/[:.]/g, '-')}`;
+      fs.renameSync(target, kept);
+      for (const x of ['-wal', '-shm']) fs.rmSync(target + x, { force: true });
+    }
+    fs.renameSync(next, target);
+  } finally {
+    for (const x of ['', '-journal', '-wal', '-shm']) fs.rmSync(next + x, { force: true });
+  }
+  mergeErased(path.join(path.dirname(file), ERASED), path.join(auditDirOf(target), ERASED));
+  if (AUDIT_DAYS) auditTo(auditDirOf(target), 'restored', { backup: path.basename(file) });
   return { counts, kept };
 }
 const COMMAND = path.resolve(process.argv[1] || '') === fileURLToPath(import.meta.url) ? process.argv[2] : undefined;
@@ -142,20 +351,30 @@ if (COMMAND) {
       console.log(
         `Restored: ${say(r.counts)}${r.kept ? `\nThe database that was there is kept at ${r.kept}` : ''}\nStart the server again.`,
       );
-    } else throw new Error('use: backup [database] [folder] | verify <file> | restore <file> [database]');
+    } else if (COMMAND === 'audit') {
+      const r = checkAudit(path.resolve(process.argv[3] || auditDirOf(DATA)));
+      console.log(
+        `The security log is intact: ${r.entries} entries, ${r.first} to ${r.last}.\nKeep this somewhere else to prove later that nothing up to here was changed: ${r.hash}`,
+      );
+    } else if (COMMAND === 'token' && process.argv[3]) {
+      const name = process.argv[3].trim(),
+        until = process.argv[4] || '';
+      if (/[,:]/.test(name) || name.length > 200) throw new Error('a name can hold up to 200 characters, without commas or colons');
+      if (until) untilOf(until);
+      const t = crypto.randomBytes(24).toString('base64url');
+      console.log(
+        `Give this to ${name}, privately. It is not kept anywhere:\n  ${t}\nAdd this to DRAFTBOARD_TOKENS. It can't be used to sign in:\n  ${name}:sha256=${hex(t)}${until ? '@' + until : ''}`,
+      );
+    } else
+      throw new Error(
+        'use: backup [database] [folder] | verify <file> | restore <file> [database] | audit [folder] | token <name> [last day, as 2027-06-30]',
+      );
     process.exit(0);
   } catch (e) {
     console.error('draftboard-server: ' + e.message);
     process.exit(1);
   }
 }
-// A setting that isn't a plain number stops the server, instead of quietly switching that limit off.
-const num = (name, d, min = 0) => {
-  const v = env[name];
-  if (v === undefined || v === '') return d;
-  if (!/^\d+(\.\d+)?$/.test(v.trim()) || +v < min) fail(`${name} must be a plain number${min ? ` of at least ${min}` : ''}, such as ${d}`);
-  return +v;
-};
 const PORT = num('PORT', 8790);
 const MB = 1024 * 1024;
 const LIMITS = {
@@ -231,6 +450,17 @@ function tooMany(kind, max, minutes, msg) {
   recent.set(kind, t.slice(-max));
   if (t.length >= max) alert(kind, msg(t.length));
 }
+const AUDIT_DIR = auditDirOf(DATA);
+function audit(event, extra) {
+  write('info', 'audit', { event, ...extra });
+  if (!AUDIT_DAYS) return;
+  try {
+    auditTo(AUDIT_DIR, event, extra);
+  } catch (e) {
+    write('error', 'the security log could not be written', { why: e.message });
+    alert('audit', `the security log could not be written: ${e.message}`);
+  }
+}
 const LAT = [0.005, 0.01, 0.025, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5];
 const stats = { requests: new Map(), latency: new Map(), started: Date.now(), clientErrors: 0, backupAt: 0, backupFailed: 0 };
 function record(route, status, seconds) {
@@ -256,15 +486,35 @@ const routeOf = (m, p) =>
       ? 'GET /'
       : 'other';
 const KNOWN_ROUTE =
-  /^(GET|PUT|POST|DELETE) \/api\/(health|stats|telemetry|me|me\/export|brand|assets|assets\/:id|templates|templates\/:id|designs|designs\/:id(\/(versions|versions\/:id|access|restore|thumb|write|presence|events))?)$|^GET \/$/;
+  /^(GET|PUT|POST|DELETE) \/api\/(health|stats|telemetry|people|me|me\/export|brand|assets|assets\/:id|templates|templates\/:id|designs|designs\/:id(\/(versions|versions\/:id|access|restore|thumb|write|presence|events))?)$|^GET \/$/;
 
 // ---------- who may use it ----------
 // DRAFTBOARD_TOKENS="name:token,name:token"  each person gets their own token and is named in cursors.
+//   name:sha256=<hash>   instead of the token itself, so the settings never hold something that can sign in (`token` makes both).
+//   …@2027-06-30         after either: the last day it works. The same name can have two tokens while one replaces the other.
 // DRAFTBOARD_TOKEN="token"                   one shared token for the whole team.
 // DRAFTBOARD_USER_HEADER="X-Forwarded-User"  trust a sign-in proxy in front (only when listening on 127.0.0.1).
 // DRAFTBOARD_INSECURE_NO_AUTH=1              nobody signs in (only on 127.0.0.1, for trying it out alone).
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 const tokens = [];
+// The end of a day, everywhere it is still that day at UTC
+function untilOf(day) {
+  const t = Date.parse(day + 'T23:59:59.999Z');
+  if (!/^\d{4}-\d\d-\d\d$/.test(day) || !Number.isFinite(t) || new Date(t).toISOString().slice(0, 10) !== day)
+    throw new Error(`${day} is not a date like 2027-06-30`);
+  return t;
+}
+function addToken(user, given) {
+  const m = /^(.*?)(?:@(\d{4}-\d\d-\d\d))?$/s.exec(given),
+    hashed = /^sha256=([a-f0-9]{64})$/i.exec(m[1]);
+  let until = 0;
+  try {
+    until = m[2] ? untilOf(m[2]) : 0;
+  } catch (e) {
+    fail(e.message);
+  }
+  tokens.push({ user, h: hashed ? Buffer.from(hashed[1], 'hex') : sha(m[1]), len: hashed ? 64 : m[1].length, until });
+}
 if (env.DRAFTBOARD_TOKEN && env.DRAFTBOARD_TOKENS) fail('use either DRAFTBOARD_TOKENS or DRAFTBOARD_TOKEN, not both');
 for (const part of (env.DRAFTBOARD_TOKENS || '')
   .split(',')
@@ -275,11 +525,10 @@ for (const part of (env.DRAFTBOARD_TOKENS || '')
   const name = part.slice(0, i).trim(),
     tok = part.slice(i + 1).trim();
   if (name.length > LIMITS.name) fail(`names in DRAFTBOARD_TOKENS can be up to ${LIMITS.name} characters`);
-  tokens.push({ user: name, h: sha(tok), len: tok.length });
+  addToken(name, tok);
 }
 if (env.DRAFTBOARD_TOKEN) {
-  const tok = env.DRAFTBOARD_TOKEN.trim();
-  tokens.push({ user: '', h: sha(tok), len: tok.length });
+  addToken('', env.DRAFTBOARD_TOKEN.trim());
 }
 const USER_HEADER = (env.DRAFTBOARD_USER_HEADER || '').toLowerCase();
 const TRUST_PROXY = env.DRAFTBOARD_TRUST_PROXY === '1';
@@ -316,7 +565,7 @@ function fail(m) {
   process.exit(1);
 }
 if (tokens.some((t) => t.len < 24))
-  fail('every token must be at least 24 characters. Make one with: node -e "console.log(crypto.randomBytes(24).toString(\'base64url\'))"');
+  fail('every token must be at least 24 characters. Make one with: node server/draftboard-server.mjs token <name>');
 if (USER_HEADER && !LOOPBACK)
   fail('DRAFTBOARD_USER_HEADER is only safe when the server listens on 127.0.0.1 behind your proxy. Set HOST=127.0.0.1.');
 if (TRUST_PROXY && !LOOPBACK)
@@ -354,7 +603,8 @@ function whoIs(req) {
   if (m) {
     const h = sha(m[1]);
     const t = tokens.find((t) => crypto.timingSafeEqual(t.h, h));
-    if (t) return { user: t.user };
+    if (t && (!t.until || Date.now() <= t.until)) return { user: t.user, until: t.until };
+    if (t) return void (req.expired = t.user || 'everyone');
   }
   if (!tokens.length && INSECURE) return { user: '' };
   return null;
@@ -497,6 +747,21 @@ const q = {
   myVersions: db.prepare(
     'SELECT id, design, created, label FROM snapshots WHERE by = ? AND design NOT IN (SELECT id FROM designs WHERE created_by = ?)',
   ),
+  myUploads: db.prepare(
+    'SELECT id, type, size, created FROM assets WHERE uploaded_by = ?1 OR id IN (SELECT asset_id FROM asset_uploaders WHERE user = ?1)',
+  ),
+  // everyone this database knows by name, and what ties them to it
+  people: db.prepare(`SELECT name, SUM(owns) AS owns, SUM(shared) AS shared, SUM(templates) AS templates FROM (
+      SELECT created_by AS name, COUNT(*) AS owns, 0 AS shared, 0 AS templates FROM designs GROUP BY created_by
+      UNION ALL SELECT user, 0, COUNT(*), 0 FROM members GROUP BY user
+      UNION ALL SELECT by, 0, 0, COUNT(*) FROM templates GROUP BY by
+      UNION ALL SELECT DISTINCT deleted_by, 0, 0, 0 FROM designs
+      UNION ALL SELECT DISTINCT by, 0, 0, 0 FROM snapshots
+      UNION ALL SELECT DISTINCT by, 0, 0, 0 FROM brand
+      UNION ALL SELECT DISTINCT uploaded_by, 0, 0, 0 FROM assets
+      UNION ALL SELECT DISTINCT user, 0, 0, 0 FROM asset_uploaders
+    ) WHERE name <> '' GROUP BY name ORDER BY name`),
+  commentValues: db.prepare("SELECT v FROM keys WHERE k >= 'c:' AND k < 'c;'"),
   dropDesigns: db.prepare('DELETE FROM designs WHERE created_by = ?'),
   dropTemplates: db.prepare('DELETE FROM templates WHERE by = ?'),
   dropMemberships: db.prepare('DELETE FROM members WHERE user = ?'),
@@ -631,7 +896,10 @@ function hangUp(c) {
   setTimeout(() => c.res.destroy(), 5000).unref();
 } // someone who stops reading can't hold it open
 setInterval(() => {
-  for (const r of rooms.values()) for (const c of r.clients.values()) push(c, ': keep-alive\n\n');
+  for (const r of rooms.values())
+    for (const c of r.clients.values())
+      if (c.until && Date.now() > c.until) hangUp(c);
+      else push(c, ': keep-alive\n\n');
 }, 25000).unref();
 
 // ---------- rate limits ----------
@@ -663,12 +931,18 @@ function clientIp(req) {
   }
   return req.socket.remoteAddress || '';
 }
+const shortIp = (ip) => {
+  const v4 = /(\d+\.\d+\.\d+)\.\d+$/.exec(ip);
+  return v4 ? v4[1] + '.0' : ip.split(':').slice(0, 3).join(':') + '::';
+};
+const seenToday = new Map(); // name -> the day its first request was logged
 const cleanup = () => {
   try {
     q.purge.run(Date.now() - LIMITS.trashDays * 864e5);
     q.snapPurge.run(Date.now() - LIMITS.historyDays * 864e5);
     q.usePurge.run(new Date(Date.now() - 400 * 864e5).toISOString().slice(0, 10));
     gcAssets();
+    trimAudit();
     db.exec('PRAGMA incremental_vacuum(200)');
     watchStorage();
   } catch (e) {
@@ -676,6 +950,18 @@ const cleanup = () => {
     alert('cleanup', `the hourly clean-up failed: ${e.message}`);
   }
 };
+// Whole months are removed once their last day is older than DRAFTBOARD_AUDIT_DAYS; the notes that someone was erased, after three years.
+function trimAudit() {
+  if (AUDIT_DAYS)
+    for (const f of auditFiles(AUDIT_DIR)) {
+      const [y, m] = f.slice(6, 13).split('-').map(Number);
+      if (Date.UTC(y, m, 1) < Date.now() - AUDIT_DAYS * 864e5) fs.rmSync(path.join(AUDIT_DIR, f), { force: true });
+    }
+  const file = path.join(AUDIT_DIR, ERASED),
+    all = readErased(file),
+    keep = all.filter((e) => e.at > Date.now() - 1100 * 864e5);
+  if (keep.length < all.length) fs.writeFileSync(file, keep.map((e) => JSON.stringify(e) + '\n').join(''), { mode: 0o600 });
+}
 function watchStorage() {
   const pc = Math.round((q.totalBytes.get().n / LIMITS.storage) * 100);
   if (pc >= 95)
@@ -696,10 +982,12 @@ function runBackup() {
       backingUp = false;
       if (!e) {
         stats.backupAt = Date.now();
+        audit('backup-made', { encrypted: !!BACKUP_KEY });
         return log(out.trim().replace(/\n/g, ' · '));
       }
       const why = (err || e.message).trim().slice(0, 300);
       stats.backupFailed++;
+      audit('backup-failed', { why });
       write('error', 'backup failed', { why });
       alert('backup', `the backup failed: ${why}`);
     },
@@ -710,7 +998,7 @@ if (BACKUP_DIR) {
   let last = 0;
   try {
     for (const f of fs.readdirSync(BACKUP_DIR))
-      if (/^draftboard-backup-.*\.db$/.test(f)) last = Math.max(last, fs.statSync(path.join(BACKUP_DIR, f)).mtimeMs);
+      if (BACKUP_NAME.test(f)) last = Math.max(last, fs.statSync(path.join(BACKUP_DIR, f)).mtimeMs);
   } catch (_) {}
   stats.backupAt = last;
   setInterval(
@@ -734,11 +1022,11 @@ let page = null,
   tag = '',
   pageBr = null,
   pageGz = null;
-// DRAFTBOARD_GOOGLE_FONTS=0: the editor never contacts Google; it uses the fonts on each person's computer instead.
-// With a fonts/ folder beside index.html (made by scripts/fetch-fonts.mjs), the fonts come from this server and Google is never contacted.
+// The fonts come from the fonts/ folder beside index.html (made by scripts/fetch-fonts.mjs), or else from each person's computer.
+// DRAFTBOARD_GOOGLE_FONTS=1: load them from Google instead. That shows Google each person's IP address, so it is off unless asked for.
 const FONT_DIR = path.join(path.dirname(APP), 'fonts'),
   OWN_FONTS = fs.existsSync(path.join(FONT_DIR, 'fonts.css'));
-const GOOGLE_FONTS = env.DRAFTBOARD_GOOGLE_FONTS !== '0' && !OWN_FONTS;
+const GOOGLE_FONTS = env.DRAFTBOARD_GOOGLE_FONTS === '1' && !OWN_FONTS;
 function loadApp() {
   let html = fs.readFileSync(APP, 'utf8');
   // only the page's own <head> links: the same words also appear inside the editor's code (for HTML exports) and must stay
@@ -878,6 +1166,11 @@ const need = (role, min) => {
       min === 'owner' ? 'Only the owner or a server admin can do that' : 'You can view this design but not change it',
     );
 };
+// An admin can open designs nobody shared with them. That is needed at times, so it leaves a trace.
+function adminLook(d, user) {
+  if (PERMS() && ADMINS.has(user) && d.created_by !== user && d.general === 'none' && !q.member.get(d.id, user))
+    audit('admin-opened-private-design', { who: user, design: d.id, owner: d.created_by });
+}
 function canReadAsset(id, uploadedBy, user) {
   if (!PERMS() || ADMINS.has(user) || (user && (uploadedBy === user || q.didUploadAsset.get(id, user)))) return true;
   const needle = `"blob":"${id}"`;
@@ -949,6 +1242,13 @@ const countUse = (e) => {
 // Erases one person: their designs (with every version), templates, access and upload records. Where they took part in other people's
 // designs, those stay and the name is removed from comments and saved versions.
 function eraseUser(user) {
+  const salt = crypto.randomBytes(16).toString('hex'),
+    note = JSON.stringify({ at: Date.now(), salt, h: erasedHash(salt, user) }) + '\n';
+  // written first: if this stops half-way, the worst outcome is a note about someone who can simply ask again
+  for (const dir of [AUDIT_DIR, BACKUP_DIR].filter(Boolean)) {
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    fs.appendFileSync(path.join(dir, ERASED), note, { mode: 0o600 });
+  }
   const needle = JSON.stringify(user).slice(1, -1),
     changed = [];
   const anon = (v) => {
@@ -995,6 +1295,45 @@ function eraseUser(user) {
   });
   return changed;
 }
+// Everyone named in comments, in designs and in saved versions.
+function commenters() {
+  const names = new Set(),
+    add = (v) => {
+      for (const c of [v, ...(v && Array.isArray(v.rep) ? v.rep : [])]) if (c && typeof c.by === 'string' && c.by) names.add(c.by);
+    };
+  for (const r of q.commentValues.iterate()) add(JSON.parse(r.v));
+  for (const r of q.snapData.iterate()) for (const [k, v] of Object.entries(JSON.parse(r.data))) if (k.startsWith('c:')) add(v);
+  return names;
+}
+// After a restore: people who were erased since that backup was made are erased again, before anyone can connect.
+function eraseAgain() {
+  if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'restored'").get()) return;
+  const since = db.prepare('SELECT backup_at FROM restored').get()?.backup_at || 0,
+    later = readErased(path.join(AUDIT_DIR, ERASED)).filter((e) => e.at > since);
+  let n = 0;
+  if (later.length)
+    for (const name of new Set([...q.people.all().map((x) => x.name), ...commenters()]))
+      if (later.some((e) => erasedHash(e.salt, name) === e.h)) {
+        eraseUser(name);
+        n++;
+      }
+  if (n) {
+    gcAssets(true);
+    audit('erased-again-after-restore', { people: n });
+  }
+  db.exec('DROP TABLE restored; PRAGMA wal_checkpoint(TRUNCATE);');
+}
+// One person's lines in the security log
+const auditAbout = (name) =>
+  [...auditEntries(AUDIT_DIR)]
+    .filter((e) => e.who === name || e.about === name || e.owner === name || (e.people && Object.hasOwn(e.people, name)))
+    .map(({ at, event, design, template, people }) => ({
+      at,
+      event,
+      ...(design ? { design } : {}),
+      ...(template ? { template } : {}),
+      ...(people && Object.hasOwn(people, name) ? { access: people[name] } : {}),
+    }));
 // Prometheus text format.
 function metricsText() {
   const L = [],
@@ -1127,6 +1466,9 @@ async function handle(req, res) {
   const ip = clientIp(req);
   const who = whoIs(req);
   if (!who) {
+    // once in ten minutes for each address, so guessing can't fill the disk. The address is shortened: enough to block, not to point at a home.
+    if (req.headers.authorization && allow('af:' + ip, 1 / 600, 1) && allow('af', 1 / 10, 100))
+      audit('sign-in-refused', { from: shortIp(ip), ...(req.expired ? { expired: req.expired } : {}) });
     if (req.headers.authorization) tooMany('sign-in', 50, 5, (n) => `${n} failed sign-ins in 5 minutes. Someone may be guessing tokens.`);
     if (!allow('auth:' + ip, 0.2, 10)) throw new HttpError(429, 'Too many sign-in attempts');
     throw new HttpError(401, 'Sign in needed');
@@ -1145,6 +1487,11 @@ async function handle(req, res) {
   }
   const user = who.user;
   req.who = user;
+  const day = new Date().toISOString().slice(0, 10);
+  if (seenToday.get(user) !== day) {
+    seenToday.set(user, day);
+    audit('sign-in', { who: user || 'someone' }); // the first request of the day
+  }
 
   if (m === 'GET' && p === '/api/health')
     return send(res, 200, {
@@ -1206,47 +1553,100 @@ async function handle(req, res) {
   }
 
   // ---- my data: a copy of it, and erasing it ----
+  // An admin can do both for somebody who can't sign in (a former colleague, say), by naming them in a header. Not in the address: addresses get logged.
   if (p === '/api/me' || p === '/api/me/export') {
     if (!user)
       throw new HttpError(400, "Everyone shares one sign-in on this server, so it can't tell whose data is whose. Ask whoever runs it.");
-    const d = q.myDesigns.all(user),
-      t = q.myTemplates.all(user),
-      mem = q.myMemberships.all(user);
+    let name = user;
+    if (req.headers['x-draftboard-for'] !== undefined) {
+      if (!ADMINS.has(user)) throw new HttpError(403, "Only a server admin can handle someone else's data");
+      try {
+        name = decodeURIComponent(req.headers['x-draftboard-for']).trim();
+      } catch (_) {
+        name = '';
+      }
+      if (!name || name.length > LIMITS.name) throw new HttpError(400, 'Bad name');
+    }
+    const by = name === user ? { who: user } : { who: user, about: name };
+    const d = q.myDesigns.all(name),
+      t = q.myTemplates.all(name),
+      mem = q.myMemberships.all(name);
     if (p === '/api/me' && m === 'GET')
       return send(res, 200, {
-        user,
+        user: name,
         designs: d.filter((x) => !x.deleted).length,
         deletedDesigns: d.filter((x) => x.deleted).length,
         templates: t.length,
         sharedWithMe: mem.length,
+        logDays: AUDIT_DAYS,
       });
     if (p === '/api/me/export' && m === 'GET') {
       if (!allow('x:' + rk, 1 / 60, 3)) throw new HttpError(429, 'Slow down');
-      const full = d.map((x) => {
-        const keys = {};
-        for (const r of q.keys.iterate(x.id)) keys[r.k] = JSON.parse(r.v);
-        return { ...x, keys };
+      const uploads = q.myUploads.all(name),
+        images = new Set(uploads.map((x) => x.id)),
+        full = d.map((x) => {
+          const keys = {};
+          for (const r of q.keys.iterate(x.id)) {
+            keys[r.k] = JSON.parse(r.v);
+            if (r.k.startsWith('a:') && keys[r.k].blob) images.add(keys[r.k].blob);
+          }
+          return { ...x, keys };
+        }),
+        mine = new Set(d.map((x) => x.id)),
+        comments = [];
+      for (const r of q.allComments.all(JSON.stringify(name).slice(1, -1))) {
+        if (mine.has(r.design)) continue;
+        const v = JSON.parse(r.v);
+        // only this person's own words: the rest of the conversation is about other people
+        for (const c of [v, ...(Array.isArray(v.rep) ? v.rep : [])])
+          if (c && c.by === name) comments.push({ design: r.design, text: c.t, at: c.at });
+      }
+      audit('data-exported', by);
+      const head = JSON.stringify({
+        app: 'draftboard',
+        kind: 'personal-data',
+        exported: new Date().toISOString(),
+        user: name,
+        designs: full,
+        templates: t.map((x) => ({ ...x, ...JSON.parse(q.tplGet.get(x.id).data) })),
+        sharedWithMe: mem,
+        versionsISaved: q.myVersions.all(name, name),
+        commentsInOtherDesigns: comments,
+        uploads,
+        securityLog: auditAbout(name),
       });
-      return send(
-        res,
-        200,
-        {
-          app: 'draftboard',
-          kind: 'personal-data',
-          exported: new Date().toISOString(),
-          user,
-          designs: full,
-          templates: t.map((x) => ({ ...x, ...JSON.parse(q.tplGet.get(x.id).data) })),
-          sharedWithMe: mem,
-          versionsISaved: q.myVersions.all(user, user),
-        },
-        { 'content-disposition': 'attachment; filename="draftboard-my-data.json"' },
-      );
+      // the images go last and one at a time, so a large collection never has to fit in memory
+      res.writeHead(200, {
+        ...BASE_HEADERS,
+        'content-type': 'application/json; charset=utf-8',
+        'content-disposition': 'attachment; filename="draftboard-my-data.json"',
+      });
+      const put = async (x) => {
+        if (!res.write(x) && !res.destroyed)
+          await new Promise((go) => {
+            const done = () => {
+              res.off('drain', done);
+              res.off('close', done);
+              go();
+            };
+            res.on('drain', done);
+            res.on('close', done);
+          });
+      };
+      await put(head.slice(0, -1) + ',"images":{');
+      let first = true;
+      for (const id of images) {
+        const a = !res.destroyed && q.asset.get(id);
+        if (!a) continue;
+        await put(`${first ? '' : ','}"${id}":"data:${a.type};base64,${Buffer.from(a.bytes).toString('base64')}"`);
+        first = false;
+      }
+      return res.end('}}');
     }
     if (p === '/api/me' && m === 'DELETE') {
       const b = await json(req, 2000);
-      if (b.confirm !== user) throw new HttpError(400, 'Type your name exactly to confirm');
-      const changed = eraseUser(user);
+      if (b.confirm !== name) throw new HttpError(400, 'Type the name exactly to confirm');
+      const changed = eraseUser(name);
       for (const x of d) {
         broadcast(x.id, 'deleted', {});
         const r = rooms.get(x.id);
@@ -1258,10 +1658,39 @@ async function handle(req, res) {
       for (const c of changed) broadcast(c.design, 'change', { k: c.k, v: c.v, seq: c.seq, from: '' });
       gcAssets(true);
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-      log('a person erased their data');
+      audit('person-erased', { who: name === user ? 'Former user' : user, designs: d.length, templates: t.length });
       return send(res, 200, { ok: true, designs: d.length, templates: t.length, comments: changed.length });
     }
     throw new HttpError(405, 'Not allowed');
+  }
+  // ---- who has access: for the regular review, and for finding people who have left ----
+  if (p === '/api/people' && m === 'GET') {
+    if (!PERMS() || !ADMINS.has(user)) throw new HttpError(403, 'Only a server admin can see everyone');
+    if (!allow('x:' + rk, 1 / 60, 3)) throw new HttpError(429, 'Slow down');
+    const seen = new Map();
+    for (const e of auditEntries(AUDIT_DIR)) if (e.event === 'sign-in') seen.set(e.who, e.at.slice(0, 10));
+    const all = new Map(q.people.all().map((x) => [x.name, { ...x }]));
+    for (const n of [...commenters(), ...tokens.map((x) => x.user), ...ADMINS])
+      if (n && !all.has(n)) all.set(n, { name: n, owns: 0, shared: 0, templates: 0 });
+    audit('people-reviewed', { who: user });
+    return send(res, 200, {
+      // with a sign-in proxy, only the proxy knows who can sign in
+      signInKnown: !USER_HEADER,
+      people: [...all.values()]
+        .sort((a, b) => (a.name < b.name ? -1 : 1))
+        .map((x) => {
+          const mine = tokens.filter((k) => k.user === x.name),
+            live = mine.filter((k) => !k.until || Date.now() <= k.until);
+          return {
+            ...x,
+            admin: ADMINS.has(x.name),
+            canSignIn: USER_HEADER ? null : live.length > 0,
+            until:
+              live.length && live.every((k) => k.until) ? new Date(Math.max(...live.map((k) => k.until))).toISOString().slice(0, 10) : null,
+            lastSeen: seen.get(x.name) || null,
+          };
+        }),
+    });
   }
 
   if (p === '/api/designs') {
@@ -1320,7 +1749,7 @@ async function handle(req, res) {
         q.touch.run(now, s, id);
         q.bytes.run(total, id);
       });
-      log(`${user || 'someone'} shared design ${id}`);
+      audit('design-shared', { who: user || 'someone', design: id });
       countUse('design-shared');
       return send(res, 201, { id });
     }
@@ -1353,6 +1782,7 @@ async function handle(req, res) {
       if (!/^[a-f0-9]{20}$/.test(vid)) throw new HttpError(404, 'Not found');
       const r = q.snapGet.get(vid, id);
       if (!r) throw new HttpError(404, 'Not found');
+      adminLook(d, user);
       const body2 = Buffer.from(`{"keys":${r.data}}`);
       res.writeHead(200, { ...BASE_HEADERS, 'content-type': 'application/json; charset=utf-8', 'content-length': body2.length });
       return res.end(body2);
@@ -1369,14 +1799,14 @@ async function handle(req, res) {
     if (sub === '/restore' && m === 'POST') {
       need(role, 'owner');
       q.restore.run(id);
-      log(`${user || 'someone'} restored design ${id}`);
+      audit('design-restored', { who: user || 'someone', design: id });
       return send(res, 200, { ok: true });
     }
     if (sub === '' && m === 'DELETE' && url.searchParams.get('permanent') === '1') {
       need(role, 'owner');
       if (!d.deleted) throw new HttpError(409, 'This design was restored and is no longer in Recently deleted');
       q.hardDelete.run(id);
-      log(`${user || 'someone'} permanently deleted design ${id}`);
+      audit('design-deleted-for-good', { who: user || 'someone', design: id, owner: d.created_by });
       return send(res, 200, { ok: true });
     }
     if (d.deleted) {
@@ -1407,18 +1837,27 @@ async function handle(req, res) {
             role: x?.role === 'viewer' ? 'viewer' : x?.role === 'editor' ? 'editor' : '',
           }))
           .filter((x) => x.user && x.role && x.user !== d.created_by);
+        const was = new Map(q.members.all(id).map((x) => [x.user, x.role])),
+          now = new Map(ms.map((x) => [x.user, x.role])),
+          changed = [...new Set([...was.keys(), ...now.keys()])].filter((n) => was.get(n) !== now.get(n));
         tx(() => {
           q.setGeneral.run(b.general, id);
           q.clearMembers.run(id);
           for (const x of new Map(ms.map((x) => [x.user, x])).values()) q.addMember.run(id, x.user, x.role);
         });
-        log(`${user || 'someone'} changed who can open design ${id}`);
+        audit('access-changed', {
+          who: user || 'someone',
+          design: id,
+          ...(d.general !== b.general ? { everyone: `${d.general} > ${b.general}` } : {}),
+          people: Object.fromEntries(changed.map((n) => [n, `${was.get(n) || 'none'} > ${now.get(n) || 'none'}`])),
+        });
         recheckRoom(id);
         return send(res, 200, { ok: true });
       }
     }
 
     if (sub === '' && m === 'GET') {
+      adminLook(d, user);
       const keys = {};
       for (const r of q.keys.iterate(id)) keys[r.k] = { v: JSON.parse(r.v), seq: r.seq };
       return send(res, 200, { id, keys, role });
@@ -1433,7 +1872,7 @@ async function handle(req, res) {
         for (const c of r.clients.values()) hangUp(c);
         rooms.delete(id);
       }
-      log(`${user || 'someone'} moved design ${id} to Recently deleted`);
+      audit('design-deleted', { who: user || 'someone', design: id });
       return send(res, 200, { ok: true });
     }
     if (sub === '/thumb' && m === 'PUT') {
@@ -1533,7 +1972,7 @@ async function handle(req, res) {
       res.write(`event: hello\ndata: ${JSON.stringify({ peer: me })}\n\n`);
       for (const [c, pr] of r.presence) if (c !== client) res.write(`event: presence\ndata: ${JSON.stringify(pr)}\n\n`);
       res.on('error', () => {});
-      const entry = { res, user };
+      const entry = { res, user, until: who.until };
       r.clients.set(client, entry);
       sseCount++;
       req.socket.setTimeout(0);
@@ -1583,7 +2022,7 @@ async function handle(req, res) {
         id = newId();
       if (q.totalBytes.get().n + size > LIMITS.storage) throw new HttpError(507, 'Storage is full');
       q.tplAdd.run(id, text(b.name, 60) || 'Template', Date.now(), user, w, h, thumb, size, data);
-      log(`${user || 'someone'} added template ${id}`);
+      audit('template-added', { who: user || 'someone', template: id });
       countUse('template-saved');
       return send(res, 201, { id });
     }
@@ -1598,6 +2037,7 @@ async function handle(req, res) {
     if (m === 'DELETE') {
       if (!isAdmin && t.by !== user) throw new HttpError(403, 'Only the person who added it or a server admin can delete it');
       q.tplDel.run(t.id);
+      audit('template-deleted', { who: user || 'someone', template: t.id });
       return send(res, 200, { ok: true });
     }
   }
@@ -1622,7 +2062,7 @@ async function handle(req, res) {
         delta = size - (prev ? Buffer.byteLength(prev.data) : 0);
       if (delta > 0 && q.totalBytes.get().n + delta > LIMITS.storage) throw new HttpError(507, 'Storage is full');
       q.brandPut.run(data, Date.now(), user);
-      log(`${user || 'someone'} updated the team brand kit`);
+      audit('brand-changed', { who: user || 'someone' });
       return send(res, 200, { ok: true });
     }
   }
@@ -1700,11 +2140,20 @@ server.headersTimeout = 15000;
 server.requestTimeout = 120000;
 server.keepAliveTimeout = 5000;
 server.maxHeadersCount = 60;
+eraseAgain();
 server.listen(PORT, HOST, () => {
   log(`Draftboard on http://${HOST.includes(':') ? `[${HOST}]` : HOST}:${PORT}  data: ${DATA}`);
   if (oldNode(process.versions.node))
     write('warn', `Node.js ${process.versions.node} has known security holes. Update to 22.24, 24.24 or 26.15, or later in those lines.`);
   log(`sign-in: ${USER_HEADER ? `proxy header ${USER_HEADER}` : tokens.length ? `${tokens.length} token(s)` : 'NONE (local trial mode)'}`);
+  // a new admin, a new sign-in or a removed one shows up here
+  audit('started', { version: VERSION, people: [...new Set(tokens.map((t) => t.user).filter(Boolean))], admins: [...ADMINS] });
+  const soon = tokens.filter((t) => t.until && t.until < Date.now() + 14 * 864e5).map((t) => t.user || 'the shared token');
+  if (soon.length) write('warn', 'these sign-ins have ended or end within 14 days', { people: soon });
+  if (BACKUP_DIR && !BACKUP_KEY)
+    write('warn', 'backups are not encrypted. Set DRAFTBOARD_BACKUP_KEY, or keep that folder on an encrypted disk.');
+  if (!OWN_FONTS && !GOOGLE_FONTS)
+    log("Fonts come from each person's own computer. To serve the editor's fonts from here, run: node scripts/fetch-fonts.mjs");
   if (!LOOPBACK)
     log('Listening beyond this computer. Put HTTPS in front of it (see README) so tokens and designs are encrypted in transit.');
 });
