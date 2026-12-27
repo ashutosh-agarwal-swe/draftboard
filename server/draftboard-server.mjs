@@ -488,8 +488,35 @@ const routeOf = (m, p) =>
     : p === '/' || p === '/index.html'
       ? 'GET /'
       : 'other';
-const KNOWN_ROUTE =
-  /^(GET|PUT|POST|DELETE) \/api\/(health|stats|telemetry|people|me|me\/export|brand|assets|assets\/:id|templates|templates\/:id|designs|designs\/:id(\/(versions|versions\/:id|access|restore|thumb|write|presence|events))?)$|^GET \/$/;
+const KNOWN_ROUTES = new Map([['GET /', 'GET /']]);
+for (const m of ['GET', 'PUT', 'POST', 'DELETE']) {
+  for (const p of [
+    'health',
+    'stats',
+    'telemetry',
+    'people',
+    'me',
+    'me/export',
+    'brand',
+    'assets',
+    'assets/:id',
+    'templates',
+    'templates/:id',
+    'designs',
+    'designs/:id',
+    'designs/:id/versions',
+    'designs/:id/versions/:id',
+    'designs/:id/access',
+    'designs/:id/restore',
+    'designs/:id/thumb',
+    'designs/:id/write',
+    'designs/:id/presence',
+    'designs/:id/events',
+  ]) {
+    const r = `${m} /api/${p}`;
+    KNOWN_ROUTES.set(r, r);
+  }
+}
 
 // ---------- who may use it ----------
 // DRAFTBOARD_TOKENS="name:token,name:token"  each person gets their own token and is named in cursors.
@@ -2110,8 +2137,7 @@ const server = http.createServer((req, res) => {
   const t0 = performance.now(),
     id = crypto.randomBytes(6).toString('hex'),
     path0 = req.url.split('?')[0];
-  let route = routeOf(req.method, path0);
-  if (!KNOWN_ROUTE.test(route)) route = 'other';
+  const route = KNOWN_ROUTES.get(routeOf(req.method, path0)) ?? 'other';
   res.setHeader('x-request-id', id);
   res.on('close', () => {
     if (route.endsWith('/events')) return; // stays open for as long as the design does
