@@ -14015,12 +14015,10 @@
           const ds = doc.ds,
             colors = new Map();
           ds.colors.forEach((c) => {
-            const k = slug(c.n);
-            if (isSafeProp(k)) colors.set(k, { $type: 'color', $value: c.c, name: c.n });
+            colors.set(slug(c.n), { $type: 'color', $value: c.c, name: c.n });
           });
           const text = new Map();
           Object.entries(ds.styles).forEach(([k, s]) => {
-            if (!isSafeProp(k)) return;
             text.set(k, {
               name: s.n,
               fontFamily: ds.fonts[s.f],
