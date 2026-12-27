@@ -10365,7 +10365,7 @@
         function svgImport(text) {
           if (typeof text !== 'string' || text.length > 4e6) throw new Error('That SVG is too large (4 MB at most)');
           if (svgEntityTrick(text)) throw new Error("That SVG uses entity tricks Draftboard won't read");
-          const xml = new DOMParser().parseFromString(text, 'application/xml'),
+          const xml = new DOMParser().parseFromString(text, 'image/svg+xml'),
             root = xml.documentElement;
           if (!root || root.nodeName.toLowerCase() !== 'svg' || xml.getElementsByTagName('parsererror').length)
             throw new Error("That isn't a readable SVG file");
@@ -16953,7 +16953,7 @@ addEventListener('resize', fit); fit();
         const hasBadCss = (s) => /@import|javascript:|expression\s*\(|url\s*\((?!\s*['"]?#)/i.test(cssNorm(s));
         function sanitizeSvgText(txt) {
           if (svgEntityTrick(txt)) throw new Error('Unsafe SVG');
-          const d = new DOMParser().parseFromString(txt, 'application/xml');
+          const d = new DOMParser().parseFromString(txt, 'image/svg+xml');
           if (d.getElementsByTagName('parsererror').length || !d.documentElement || d.documentElement.localName.toLowerCase() !== 'svg')
             throw new Error('Invalid SVG');
           const clean = (el, depth = 0) => {
