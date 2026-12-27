@@ -18,9 +18,22 @@ export const RULES = [
   [
     'Discord webhook',
     {
-      test: (s) =>
-        (s.includes('discord.com/api/webhooks/') || s.includes('discordapp.com/api/webhooks/')) &&
-        /\/api\/webhooks\/\d{15,}\/[\w-]{50,}/.test(s),
+      test: (s) => {
+        for (const [raw] of s.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+          try {
+            const u = new URL(raw);
+            if (
+              (u.hostname === 'discord.com' ||
+                u.hostname === 'discordapp.com' ||
+                u.hostname.endsWith('.discord.com') ||
+                u.hostname.endsWith('.discordapp.com')) &&
+              /^\/api\/webhooks\/\d{15,}\/[\w-]{50,}/.test(u.pathname)
+            )
+              return true;
+          } catch {}
+        }
+        return false;
+      },
     },
   ],
   ['Google key', /\bAIza[0-9A-Za-z_-]{35}\b/],
