@@ -407,12 +407,13 @@ const JSON_LOG = env.DRAFTBOARD_LOG === 'json',
   ACCESS_LOG = env.DRAFTBOARD_ACCESS_LOG === '1';
 const write = (level, msg, extra) => {
   const at = new Date().toISOString();
-  const safeMsg = String(msg).replace(/[\r\n]+/g, ' ');
-  (level === 'error' ? console.error : console.log)(
+  const safeMsg = String(msg).replace(/\n|\r/g, ' ');
+  const line = (
     JSON_LOG
       ? JSON.stringify({ at, level, msg: safeMsg, ...extra })
-      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), safeMsg, ...(extra ? [JSON.stringify(extra)] : [])].join(' '),
-  );
+      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), safeMsg, ...(extra ? [JSON.stringify(extra)] : [])].join(' ')
+  ).replace(/\n|\r/g, ' ');
+  (level === 'error' ? console.error : console.log)(line);
 };
 const log = (...a) => write('info', a.map(String).join(' '));
 const WEBHOOK = env.DRAFTBOARD_ALERT_WEBHOOK || '';
@@ -487,8 +488,35 @@ const routeOf = (m, p) =>
     : p === '/' || p === '/index.html'
       ? 'GET /'
       : 'other';
-const KNOWN_ROUTE =
-  /^(GET|PUT|POST|DELETE) \/api\/(health|stats|telemetry|people|me|me\/export|brand|assets|assets\/:id|templates|templates\/:id|designs|designs\/:id(\/(versions|versions\/:id|access|restore|thumb|write|presence|events))?)$|^GET \/$/;
+const KNOWN_ROUTES = new Map([['GET /', 'GET /']]);
+for (const m of ['GET', 'PUT', 'POST', 'DELETE']) {
+  for (const p of [
+    'health',
+    'stats',
+    'telemetry',
+    'people',
+    'me',
+    'me/export',
+    'brand',
+    'assets',
+    'assets/:id',
+    'templates',
+    'templates/:id',
+    'designs',
+    'designs/:id',
+    'designs/:id/versions',
+    'designs/:id/versions/:id',
+    'designs/:id/access',
+    'designs/:id/restore',
+    'designs/:id/thumb',
+    'designs/:id/write',
+    'designs/:id/presence',
+    'designs/:id/events',
+  ]) {
+    const r = `${m} /api/${p}`;
+    KNOWN_ROUTES.set(r, r);
+  }
+}
 
 // ---------- who may use it ----------
 // DRAFTBOARD_TOKENS="name:token,name:token"  each person gets their own token and is named in cursors.
@@ -2109,8 +2137,7 @@ const server = http.createServer((req, res) => {
   const t0 = performance.now(),
     id = crypto.randomBytes(6).toString('hex'),
     path0 = req.url.split('?')[0];
-  let route = routeOf(req.method, path0);
-  if (!KNOWN_ROUTE.test(route)) route = 'other';
+  const route = KNOWN_ROUTES.get(routeOf(req.method, path0)) ?? 'other';
   res.setHeader('x-request-id', id);
   res.on('close', () => {
     if (route.endsWith('/events')) return; // stays open for as long as the design does
