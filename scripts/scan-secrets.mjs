@@ -15,7 +15,27 @@ export const RULES = [
   ['AWS access key', /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/],
   ['GitHub token', /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{50,})/],
   ['Slack token or webhook', /\bxox[abeoprs]-[A-Za-z0-9-]{10,}|hooks\.slack\.com\/services\/T[A-Z0-9]+\/B[A-Z0-9]+\/[A-Za-z0-9]{20,}/],
-  ['Discord webhook', /discord(?:app)?\.com\/api\/webhooks\/\d{15,}\/[\w-]{50,}/],
+  [
+    'Discord webhook',
+    {
+      test: (s) => {
+        for (const [raw] of s.matchAll(/(?:https?:\/\/)?[a-z0-9.-]+\/api\/webhooks\/\d{15,}\/[\w-]{50,}/gi)) {
+          try {
+            const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+            if (
+              (u.hostname === 'discord.com' ||
+                u.hostname === 'discordapp.com' ||
+                u.hostname.endsWith('.discord.com') ||
+                u.hostname.endsWith('.discordapp.com')) &&
+              /^\/api\/webhooks\/\d{15,}\/[\w-]{50,}/.test(u.pathname)
+            )
+              return true;
+          } catch {}
+        }
+        return false;
+      },
+    },
+  ],
   ['Google key', /\bAIza[0-9A-Za-z_-]{35}\b/],
   ['Stripe key', /\b[rs]k_live_[0-9A-Za-z]{20,}/],
   ['AI provider key', /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/],

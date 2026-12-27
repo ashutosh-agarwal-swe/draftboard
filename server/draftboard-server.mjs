@@ -141,11 +141,12 @@ function isSealed(file) {
   }
 }
 // Reads a file in pieces, so a big one never has to fit in memory.
-function* pieces(file, from = 0, to = fs.statSync(file).size) {
+function* pieces(file, from = 0, to) {
   const fd = fs.openSync(file, 'r');
   try {
-    for (let at = from; at < to;) {
-      const b = Buffer.allocUnsafe(Math.min(1048576, to - at)),
+    const end = to ?? fs.fstatSync(fd).size;
+    for (let at = from; at < end;) {
+      const b = Buffer.allocUnsafe(Math.min(1048576, end - at)),
         n = fs.readSync(fd, b, 0, b.length, at);
       if (!n) throw new Error(`${file} ended early`);
       at += n;
@@ -406,10 +407,11 @@ const JSON_LOG = env.DRAFTBOARD_LOG === 'json',
   ACCESS_LOG = env.DRAFTBOARD_ACCESS_LOG === '1';
 const write = (level, msg, extra) => {
   const at = new Date().toISOString();
+  const safeMsg = String(msg).replace(/[\r\n]+/g, ' ');
   (level === 'error' ? console.error : console.log)(
     JSON_LOG
-      ? JSON.stringify({ at, level, msg, ...extra })
-      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), msg, ...(extra ? [JSON.stringify(extra)] : [])].join(' '),
+      ? JSON.stringify({ at, level, msg: safeMsg, ...extra })
+      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), safeMsg, ...(extra ? [JSON.stringify(extra)] : [])].join(' '),
   );
 };
 const log = (...a) => write('info', a.map(String).join(' '));
@@ -1041,9 +1043,16 @@ function loadApp() {
           OWN_FONTS ? '$1<link rel="stylesheet" href="/fonts/fonts.css" media="print" id="webfonts">$1</head>' : '$1</head>',
         ) + html.slice(cut);
   }
-  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
-    (m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`,
-  );
+  const hashes = [];
+  for (let pos = 0; ;) {
+    const open = html.indexOf('<script>', pos);
+    if (open === -1) break;
+    const start = open + '<script>'.length;
+    const close = html.indexOf('</script>', start);
+    if (close === -1) break;
+    hashes.push(`'sha256-${crypto.createHash('sha256').update(html.slice(start, close)).digest('base64')}'`);
+    pos = close + '</script>'.length;
+  }
   csp = [
     "default-src 'none'",
     `script-src ${hashes.join(' ')}`,

@@ -37,7 +37,11 @@ export async function open() {
     bytes: Buffer.byteLength(html),
     async page(options = {}, { fonts = 'blocked', goto = true, setup } = {}) {
       const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true, ...options });
-      if (fonts === 'blocked') await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+      if (fonts === 'blocked')
+        await ctx.route(
+          (u) => u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com',
+          (r) => r.abort(),
+        );
       const p = await ctx.newPage(),
         errors = [];
       p.on('pageerror', (e) => errors.push(e.message));

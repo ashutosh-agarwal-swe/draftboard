@@ -3129,8 +3129,23 @@
         const esc = (s) =>
           String(s)
             .replace(NOT_XML, '')
-            .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
-        const clone = (o) => JSON.parse(JSON.stringify(o));
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
+        const safeImgSrc = (s) => {
+          if (typeof s !== 'string') return '';
+          if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|svg\+xml)(?:;charset=utf-8)?(?:;base64)?,/i.test(s)) return s;
+          if (s.startsWith('blob:')) {
+            try {
+              if (new URL(s).origin === location.origin) return s;
+            } catch (_) {}
+          }
+          return '';
+        };
+        const isSafeProp = (k) => typeof k === 'string' && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
+        const clone = (o) => structuredClone(o);
         const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
         const hexA = (h, a) => {
           const n = parseInt((isHex(h) ? h : '#000000').slice(1), 16);
@@ -4992,16 +5007,18 @@
               return `<svg width="${W}" height="${H}" viewBox="0 0 10 10" preserveAspectRatio="none"><rect width="10" height="10" fill="#f8d9d3" stroke="#c8371e" stroke-width=".3"/></svg>`;
             return `<svg width="${W}" height="${H}" viewBox="0 0 ${q.n} ${q.n}" preserveAspectRatio="none" shape-rendering="crispEdges"><rect width="${q.n}" height="${q.n}" fill="${esc(el.qbg)}"/><path d="${q.d}" fill="${esc(el.fg)}"/></svg>`;
           }
-          const sw = el.sw || 0,
-            gid = 'g' + el.id;
+          const sw = Number(el.sw) || 0,
+            ew = Number(el.w) || 0,
+            eh = Number(el.h) || 0,
+            gid = 'g' + esc(el.id);
           let defs = '',
             fill = esc(el.fill);
           if (el.grad && SHAPEY[el.type]) {
             const stops = `<stop offset="0" stop-color="${esc(el.grad.c1)}"/><stop offset="1" stop-color="${esc(el.grad.c2)}"/>`;
             if (el.grad.t === 'radial')
-              defs = `<defs><radialGradient id="${gid}" gradientUnits="userSpaceOnUse" cx="${r1(el.w / 2)}" cy="${r1(el.h / 2)}" r="${r1(Math.hypot(el.w / 2, el.h / 2))}">${stops}</radialGradient></defs>`;
+              defs = `<defs><radialGradient id="${gid}" gradientUnits="userSpaceOnUse" cx="${r1(ew / 2)}" cy="${r1(eh / 2)}" r="${r1(Math.hypot(ew / 2, eh / 2))}">${stops}</radialGradient></defs>`;
             else {
-              const [x1, y1, x2, y2] = gradPts(el.grad.a, el.w, el.h).map(r1);
+              const [x1, y1, x2, y2] = gradPts(el.grad.a, ew, eh).map(r1);
               defs = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops}</linearGradient></defs>`;
             }
             fill = `url(#${gid})`;
@@ -5013,16 +5030,16 @@
               : '';
           let body = '';
           if (el.type === 'rect')
-            body = `<rect x="${sw / 2}" y="${sw / 2}" width="${Math.max(0, el.w - sw)}" height="${Math.max(0, el.h - sw)}" rx="${Math.max(0, Math.min((el.r || 0) - sw / 2, (el.w - sw) / 2, (el.h - sw) / 2))}" fill="${fill}" ${st}/>`;
+            body = `<rect x="${sw / 2}" y="${sw / 2}" width="${Math.max(0, ew - sw)}" height="${Math.max(0, eh - sw)}" rx="${Math.max(0, Math.min((Number(el.r) || 0) - sw / 2, (ew - sw) / 2, (eh - sw) / 2))}" fill="${fill}" ${st}/>`;
           else if (el.type === 'ellipse')
-            body = `<ellipse cx="${el.w / 2}" cy="${el.h / 2}" rx="${Math.max(0, el.w / 2 - sw / 2)}" ry="${Math.max(0, el.h / 2 - sw / 2)}" fill="${fill}" ${st}/>`;
+            body = `<ellipse cx="${ew / 2}" cy="${eh / 2}" rx="${Math.max(0, ew / 2 - sw / 2)}" ry="${Math.max(0, eh / 2 - sw / 2)}" fill="${fill}" ${st}/>`;
           else if (el.type === 'vec')
             body = `<path d="${svgD(vecCmds(el))}" fill="${fill}"${el.fr === 'evenodd' ? ' fill-rule="evenodd"' : ''} ${st}/>`;
           else if (el.type === 'poly') {
-            body = `<polygon points="${polyPts(el.kind, el.w, el.h)
+            body = `<polygon points="${polyPts(el.kind, ew, eh)
               .map((p) => p.map(r1).join(','))
               .join(' ')}" fill="${fill}" ${st}/>`;
-            const ex = polyExtra(el.kind, el.w, el.h);
+            const ex = polyExtra(el.kind, ew, eh);
             if (ex)
               body += `<polyline points="${ex.map((p) => p.map(r1).join(',')).join(' ')}" fill="none" stroke="${esc(extraInk(el))}" stroke-width="${Math.max(sw, 1.5)}"/>`;
           } else if (el.type === 'line') {
@@ -5041,7 +5058,7 @@
                 .join('');
           } else if (el.type === 'path')
             body = `<path d="${svgD(pathCmds(el))}" fill="none" stroke="${esc(el.stroke)}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round"/>`;
-          return `<svg width="${el.w * z}" height="${el.h * z}" viewBox="0 0 ${el.w} ${el.h}">${defs}${body}</svg>`;
+          return `<svg width="${ew * z}" height="${eh * z}" viewBox="0 0 ${ew} ${eh}">${defs}${body}</svg>`;
         }
         function paint(n, el, z) {
           const s = n.style;
@@ -5178,12 +5195,12 @@
           if (Math.abs(hh - el.h) > 0.3) el.h = hh;
         }
         function normalize() {
-          const cnt = {};
+          const cnt = new Map();
           els().forEach((e) => {
-            if (e.g) cnt[e.g] = (cnt[e.g] || 0) + 1;
+            if (e.g) cnt.set(e.g, (cnt.get(e.g) || 0) + 1);
           });
           els().forEach((e) => {
-            if (e.g && cnt[e.g] < 2) e.g = null;
+            if (e.g && cnt.get(e.g) < 2) e.g = null;
             if (e.type === 'line') {
               const nh = lineBoxH(e);
               if (Math.abs(nh - e.h) > 0.1) {
@@ -5285,7 +5302,7 @@
             S = selEls();
           let h = '';
           const boxCss = (e) =>
-            `left:${e.x * z}px;top:${e.y * z}px;width:${e.w * z}px;height:${e.h * z}px;transform:rotate(${e.rot || 0}deg)`;
+            `left:${e.x * z}px;top:${e.y * z}px;width:${e.w * z}px;height:${e.h * z}px;transform:rotate(${Number(e.rot) || 0}deg)`;
           const lockedAny = S.some((e) => e.lock);
           if (S.length === 1) {
             const e = S[0];
@@ -5322,8 +5339,8 @@
           const ce = cropping && byId(cropping),
             ca = ce && doc.assets[ce.asset];
           if (ce && ca) {
-            const { dw, dh } = imgFit(ce, ca),
-              gi = ghost.firstChild;
+            const { dw, dh } = imgFit(ce, ca);
+            let gi = ghost.firstChild;
             Object.assign(ghost.style, {
               display: 'block',
               left: ce.x * z + 'px',
@@ -5332,9 +5349,13 @@
               height: ce.h * z + 'px',
               transform: `rotate(${ce.rot || 0}deg) scale(${ce.fx ? -1 : 1},${ce.fy ? -1 : 1})`,
             });
-            if (gi._src !== ca.src) {
-              gi.src = ca.src;
-              gi._src = ca.src;
+            if (!gi || gi._src !== ca.src) {
+              const next = new Image();
+              next.alt = '';
+              next.src = safeImgSrc(ca.src);
+              next._src = ca.src;
+              ghost.replaceChildren(next);
+              gi = next;
             }
             Object.assign(gi.style, {
               left: -(dw - ce.w) * ce.px * z + 'px',
@@ -5436,7 +5457,7 @@
           const html = doc.pages
             .map(
               (p, i) =>
-                `<button class="th ${i === cur ? 'on' : ''}" data-go="${i}" aria-label="Page ${i + 1}" title="Page ${i + 1}"><img alt="" src="${thumbCache.get(p.id)?.url || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7'}" style="aspect-ratio:${doc.w}/${doc.h}"><span>${i + 1}</span></button>`,
+                `<button class="th ${i === cur ? 'on' : ''}" data-go="${i}" aria-label="Page ${i + 1}" title="Page ${i + 1}"><img alt="" src="${esc(safeImgSrc(thumbCache.get(p.id)?.url) || 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7')}" style="aspect-ratio:${Number(doc.w) || 1}/${Number(doc.h) || 1}"><span>${i + 1}</span></button>`,
             )
             .join('');
           const th = $('#thumbs');
@@ -5487,17 +5508,17 @@
             return;
           }
           L._struct = struct;
-          const gname = {};
+          const gname = new Map();
           let gi = 0;
           list.forEach((e) => {
-            if (e.g && !gname[e.g]) gname[e.g] = 'Group ' + ++gi;
+            if (e.g && !gname.has(e.g)) gname.set(e.g, 'Group ' + ++gi);
           });
           L.innerHTML = list.length
             ? list
                 .map(
-                  (e) => `<li data-id="${e.id}" draggable="true" class="${sel.includes(e.id) ? 'on' : ''} ${e.hidden ? 'hid' : ''}">
-      ${kindIcon(e)}<span class="lt" data-row role="button" tabindex="0" title="Alt+↑ or Alt+↓ moves it, F2 renames it">${esc(elName(e))}</span>${e.g ? `<small class="gtag">${gname[e.g]}</small>` : ''}
-      <button data-hide="${e.id}" class="${e.hidden ? 'set' : ''}" title="${e.hidden ? 'Show' : 'Hide'}" aria-label="${e.hidden ? 'Show' : 'Hide'} ${esc(elName(e))}">${ic(e.hidden ? 'eyeoff' : 'eye')}</button><button data-lock="${e.id}" class="${e.lock ? 'set' : ''}" title="${e.lock ? 'Unlock' : 'Lock'}" aria-label="${e.lock ? 'Unlock' : 'Lock'} ${esc(elName(e))}">${ic(e.lock ? 'lock' : 'unlock')}</button></li>`,
+                  (e) => `<li data-id="${esc(e.id)}" draggable="true" class="${sel.includes(e.id) ? 'on' : ''} ${e.hidden ? 'hid' : ''}">
+      ${kindIcon(e)}<span class="lt" data-row role="button" tabindex="0" title="Alt+↑ or Alt+↓ moves it, F2 renames it">${esc(elName(e))}</span>${e.g ? `<small class="gtag">${esc(gname.get(e.g))}</small>` : ''}
+      <button data-hide="${esc(e.id)}" class="${e.hidden ? 'set' : ''}" title="${e.hidden ? 'Show' : 'Hide'}" aria-label="${e.hidden ? 'Show' : 'Hide'} ${esc(elName(e))}">${ic(e.hidden ? 'eyeoff' : 'eye')}</button><button data-lock="${esc(e.id)}" class="${e.lock ? 'set' : ''}" title="${e.lock ? 'Unlock' : 'Lock'}" aria-label="${e.lock ? 'Unlock' : 'Lock'} ${esc(elName(e))}">${ic(e.lock ? 'lock' : 'unlock')}</button></li>`,
                 )
                 .join('')
             : '<li class="none">This page is empty. Add text, a shape or a template, and it is listed here.</li>';
@@ -5538,30 +5559,32 @@
             });
             return L.length ? `<div class="swg"><span>${name}</span><div class="sw">${L.map(draw).join('')}</div></div>` : '';
           };
-          const on = (c) => `style="background:${c}" aria-pressed="${c.toLowerCase() === now}"`,
-            sw = (c) => `<button data-set="${key}" data-v="${c}" ${on(c)} aria-label="${c}" title="${c}"></button>`;
-          return `<div class="f"><span>${label}</span><div class="cw"><input type="color" data-k="${key}" value="${hexv}" aria-label="${label}"><span class="hex">${isHex(val) ? esc(val) : 'None'}</span>${key === 'fill' || key === 'qbg' || key === 'cbg' ? `<button class="mini" data-set="${key}" data-v="transparent" title="No fill">None</button>` : ''}
-    ${'EyeDropper' in window ? `<button class="mini" data-eye="${key}" title="Pick a colour from the screen">Pick</button>` : ''}${isHex(val) ? `<button class="mini" data-savecol="${esc(val)}" title="Add to saved colours">Save</button>` : ''}</div>
-    <details class="swd" data-sk="${key}" ${open ? 'open' : ''}><summary>Swatches</summary>${group(
+          const on = (c) => `style="background:${esc(c)}" aria-pressed="${String(c).toLowerCase() === now}"`,
+            sw = (c) => `<button data-set="${esc(key)}" data-v="${esc(c)}" ${on(c)} aria-label="${esc(c)}" title="${esc(c)}"></button>`;
+          return `<div class="f"><span>${esc(label)}</span><div class="cw"><input type="color" data-k="${esc(key)}" value="${esc(hexv)}" aria-label="${esc(label)}"><span class="hex">${isHex(val) ? esc(val) : 'None'}</span>${key === 'fill' || key === 'qbg' || key === 'cbg' ? `<button class="mini" data-set="${esc(key)}" data-v="transparent" title="No fill">None</button>` : ''}
+    ${'EyeDropper' in window ? `<button class="mini" data-eye="${esc(key)}" title="Pick a colour from the screen">Pick</button>` : ''}${isHex(val) ? `<button class="mini" data-savecol="${esc(val)}" title="Add to saved colours">Save</button>` : ''}</div>
+    <details class="swd" data-sk="${esc(key)}" ${open ? 'open' : ''}><summary>Swatches</summary>${group(
       'Brand',
       doc.ds.colors.map((c, i) => ({ ...c, i })),
       (c) =>
-        `<button data-tok="${c.i}" data-tk="${key}" ${on(c.c)} title="${esc(c.n)} · changes with the design system" aria-label="${esc(c.n)}, from the design system"></button>`,
+        `<button data-tok="${c.i}" data-tk="${esc(key)}" ${on(c.c)} title="${esc(c.n)} · changes with the design system" aria-label="${esc(c.n)}, from the design system"></button>`,
     )}${group('Saved', savedColors, sw)}${group('In use', docColors(), sw)}${group('Basics', SWATCHES, sw)}</details></div>`;
         }
         // A number with its letter inside the box. The input carries the full name for screen readers.
         const gnum = (short, label, key, val, o = '') =>
-          `<label class="f in" title="${label}"><span aria-hidden="true">${short}</span><input type="number" data-k="${key}" value="${r1(val)}" aria-label="${label}" ${o}></label>`;
+          `<label class="f in" title="${esc(label)}"><span aria-hidden="true">${short}</span><input type="number" data-k="${esc(key)}" value="${r1(val)}" aria-label="${esc(label)}" ${o}></label>`;
         const icoRow = (label, act, list) =>
-          `<div class="icos" role="group" aria-label="${label}">${list.map(([a, t, i]) => `<button data-act="${act}" data-arg="${a}" title="${t}" aria-label="${t}">${ic(i)}</button>`).join('')}</div>`;
+          `<div class="icos" role="group" aria-label="${esc(label)}">${list.map(([a, t, i]) => `<button data-act="${esc(act)}" data-arg="${esc(a)}" title="${esc(t)}" aria-label="${esc(t)}">${ic(i)}</button>`).join('')}</div>`;
         const num = (label, key, val, o = '') =>
-          `<label class="f"><span>${label}</span><input type="number" data-k="${key}" value="${r1(val)}" ${o}></label>`;
-        const range = (label, key, val, min, max, step, unit = '') =>
-          `<label class="f"><span>${label} <b data-out="${key}">${val}</b>${unit}</span><input type="range" data-k="${key}" min="${min}" max="${max}" step="${step}" value="${val}"></label>`;
+          `<label class="f"><span>${esc(label)}</span><input type="number" data-k="${esc(key)}" value="${r1(val)}" ${o}></label>`;
+        const range = (label, key, val, min, max, step, unit = '') => {
+          const nv = Number(val) || 0;
+          return `<label class="f"><span>${esc(label)} <b data-out="${esc(key)}">${nv}</b>${esc(unit)}</span><input type="range" data-k="${esc(key)}" min="${min}" max="${max}" step="${step}" value="${nv}"></label>`;
+        };
         const segm = (key, cur, opts) =>
-          `<div class="seg">${opts.map(([v, t, i]) => `<button data-set="${key}" data-v="${v}" aria-pressed="${cur === v}" ${i ? `title="${t}" aria-label="${t}"` : ''}>${i ? ic(i) : t}</button>`).join('')}</div>`;
+          `<div class="seg">${opts.map(([v, t, i]) => `<button data-set="${esc(key)}" data-v="${esc(v)}" aria-pressed="${cur === v}" ${i ? `title="${esc(t)}" aria-label="${esc(t)}"` : ''}>${i ? ic(i) : esc(t)}</button>`).join('')}</div>`;
         const select = (label, key, val, opts) =>
-          `<label class="f"><span>${label}</span><select data-k="${key}">${opts.map(([v, t]) => `<option value="${v}" ${v === val ? 'selected' : ''}>${t}</option>`).join('')}</select></label>`;
+          `<label class="f"><span>${esc(label)}</span><select data-k="${esc(key)}">${opts.map(([v, t]) => `<option value="${esc(v)}" ${v === val ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></label>`;
         function gradUI(g, pfx) {
           return `${segm(pfx + '.t', g.t || 'linear', [
             ['linear', 'Linear'],
@@ -5632,7 +5655,7 @@
         ['grad', 'Gradient'],
       ])}<div style="margin-top:10px"></div>
       ${p.grad ? gradUI(p.grad, 'pgrad') : colorField('Colour', 'bg', p.bg)}
-      <h4>Size</h4><div class="szr"><span>${doc.w} × ${doc.h} px</span><button class="mini" data-act="resize">Change size</button></div>
+      <h4>Size</h4><div class="szr"><span>${Number(doc.w) || 0} × ${Number(doc.h) || 0} px</span><button class="mini" data-act="resize">Change size</button></div>
       <div class="kbd">Select something to edit it. Press <b>?</b> for keyboard shortcuts.</div>`;
             return;
           }
@@ -6236,7 +6259,8 @@
         }
         function connSvg(el, z = 1, list) {
           const c = connPrims(el, list),
-            sw = el.sw,
+            sw = Number(el.sw) || 0,
+            fs = Number(el.fs) || 12,
             da = dashArr(el.dash, sw).map(r1).join(' ');
           const d = c.line.map((p, i) => `${i ? 'L' : 'M'}${r1(p[0])} ${r1(p[1])}`).join('');
           const col = esc(el.stroke);
@@ -6249,11 +6273,11 @@
                   ? `<circle cx="${r1(p.cx)}" cy="${r1(p.cy)}" r="${r1(p.r)}" fill="${col}"/>`
                   : `<line x1="${r1(p.x0)}" y1="${r1(p.y0)}" x2="${r1(p.x1)}" y2="${r1(p.y1)}" stroke="${col}" stroke-width="${sw}"/>`;
           if (el.label) {
-            mctx.font = `600 ${el.fs}px "${el.font}", sans-serif`;
+            mctx.font = `600 ${fs}px "${el.font}", sans-serif`;
             const tw = mctx.measureText(el.label).width,
-              ph = el.fs * 1.5,
-              pw = tw + el.fs;
-            s += `<rect class="hitl" x="${r1(c.mid[0] - pw / 2)}" y="${r1(c.mid[1] - ph / 2)}" width="${r1(pw)}" height="${r1(ph)}" rx="${r1(ph / 2)}" fill="${esc(el.lbg)}"/><text x="${r1(c.mid[0])}" y="${r1(c.mid[1])}" text-anchor="middle" dominant-baseline="central" font-family="${esc(`'${el.font}', sans-serif`)}" font-weight="600" font-size="${el.fs}" fill="${esc(el.ink)}">${esc(el.label)}</text>`;
+              ph = fs * 1.5,
+              pw = tw + fs;
+            s += `<rect class="hitl" x="${r1(c.mid[0] - pw / 2)}" y="${r1(c.mid[1] - ph / 2)}" width="${r1(pw)}" height="${r1(ph)}" rx="${r1(ph / 2)}" fill="${esc(el.lbg)}"/><text x="${r1(c.mid[0])}" y="${r1(c.mid[1])}" text-anchor="middle" dominant-baseline="central" font-family="${esc(`'${el.font}', sans-serif`)}" font-weight="600" font-size="${fs}" fill="${esc(el.ink)}">${esc(el.label)}</text>`;
           }
           return s + '</svg>';
         }
@@ -6698,16 +6722,21 @@
         // 3. Outlines (indented lines) or a spreadsheet with Name and Manager columns, for org charts and mind maps.
         const DG_MAX_NODES = 200,
           DG_MAX_EDGES = 400;
-        const cleanLabel = (t) =>
-          String(t)
-            .replace(/<br\s*\/?>/gi, '\n')
-            .replace(/<[^>]*>/g, '')
+        const cleanLabel = (t) => {
+          let s = String(t).replace(/<br\s*\/?>/gi, '\n'),
+            prev;
+          do {
+            prev = s;
+            s = s.replace(/<\/?[a-z][^>]*>/gi, '');
+          } while (s !== prev);
+          return s
             .replace(/^["'`]|["'`]$/g, '')
             .replace(/&quot;/g, '"')
             .replace(/&amp;/g, '&')
             .replace(/[ \t]+/g, ' ')
             .trim()
             .slice(0, 120);
+        };
         function parseNodeToken(raw) {
           let t = raw.trim(),
             kind = null,
@@ -6787,7 +6816,7 @@
           };
           // the arrow kinds: --> ---  -.->  ==>  with an optional |label|, or -- label --> written inline
           const EDGE =
-            /\s*(<?-->|<?---|<?-\.->|-\.-|<?==>|===|--\s+[^-|>][^>]*?\s+-->|--\s+[^-|>][^>]*?\s+---|==\s+[^=|>][^>]*?\s+==>)\s*(?:\|([^|]*)\|)?\s*/;
+            /\s*(<?-{2}>|<?-{3}|<?-\.->|-\.-|<?==>|===|--\s+[^-|>][^>]*?\s+-{2}>|--\s+[^-|>][^>]*?\s+-{3}|==\s+[^=|>][^>]*?\s+==>)\s*(?:\|([^|]*)\|)?\s*/;
           for (let raw of lines) {
             const line = raw.replace(/%%.*$/, '').trim();
             if (!line) continue;
@@ -7615,7 +7644,7 @@
           await prepare(doc.pages);
           const enc = new TextEncoder(),
             parts = [],
-            off = [];
+            off = new Map();
           let pos = 0;
           const push = (x) => {
             const b = typeof x === 'string' ? enc.encode(x) : x;
@@ -7623,7 +7652,7 @@
             pos += b.length;
           };
           const obj = (num, body) => {
-            off[num] = pos;
+            off.set(num, pos);
             push(`${num} 0 obj\n`);
             body();
             push('\nendobj\n');
@@ -7708,7 +7737,7 @@
           const size = 3 + N + sheets * 2,
             xref = pos;
           push(`xref\n0 ${size}\n0000000000 65535 f \n`);
-          for (let i = 1; i < size; i++) push(String(off[i]).padStart(10, '0') + ' 00000 n \n');
+          for (let i = 1; i < size; i++) push(String(off.get(i)).padStart(10, '0') + ' 00000 n \n');
           push(`trailer\n<< /Size ${size} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
           saveFile(baseName() + '-print-sheet.pdf', new Blob(parts, { type: 'application/pdf' }));
           toast(`${g.n} per sheet (${g.cols} × ${g.rows}), ${sheets} sheet${sheets === 1 ? '' : 's'}`);
@@ -8006,7 +8035,8 @@
               p.els.push(e);
               changed = true;
             }
-            const t = (PN_FORMATS[e.pnf] || PN_FORMATS.n)(i + 1, N);
+            const pnf = Object.hasOwn(PN_FORMATS, e.pnf) ? PN_FORMATS[e.pnf] : PN_FORMATS.n;
+            const t = pnf(i + 1, N);
             if (e.text !== t) {
               e.text = t;
               e.runs = null;
@@ -9202,7 +9232,7 @@
             .filter((g) => g.gap)
             .map(({ gap: m }) => {
               const len = Math.abs(m.b - m.a) * z,
-                lab = `<span>${m.v}</span>`;
+                lab = `<span>${esc(m.v)}</span>`;
               return m.axis === 'x'
                 ? `<div class="gapm x" style="left:${Math.min(m.a, m.b) * z}px;top:${m.c * z}px;width:${len}px">${lab}</div>`
                 : `<div class="gapm y" style="top:${Math.min(m.a, m.b) * z}px;left:${m.c * z}px;height:${len}px">${lab}</div>`;
@@ -10335,8 +10365,6 @@
         function svgImport(text) {
           if (typeof text !== 'string' || text.length > 4e6) throw new Error('That SVG is too large (4 MB at most)');
           if (svgEntityTrick(text)) throw new Error("That SVG uses entity tricks Draftboard won't read");
-          // event-handler attributes never run in a parsed file, but dropping them first keeps the browser from even checking them
-          text = text.replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*')/gi, '');
           const xml = new DOMParser().parseFromString(text, 'image/svg+xml'),
             root = xml.documentElement;
           if (!root || root.nodeName.toLowerCase() !== 'svg' || xml.getElementsByTagName('parsererror').length)
@@ -12155,12 +12183,12 @@
           let h = '';
           for (const [, p] of peers) {
             if (p.pg !== pid) continue;
-            const c = /^#[0-9a-f]{6}$/i.test(p.c) ? p.c : '#2563eb',
+            const c = esc(/^#[0-9a-f]{6}$/i.test(p.c) ? p.c : '#2563eb'),
               ink = cratio('#ffffff', c) >= 3 ? '#ffffff' : '#141210';
             for (const id of (p.sel || []).slice(0, 20)) {
               const e = byId(id);
               if (e)
-                h += `<div class="psel" style="left:${e.x * z}px;top:${e.y * z}px;width:${e.w * z}px;height:${e.h * z}px;transform:rotate(${e.rot || 0}deg);outline-color:${c}"></div>`;
+                h += `<div class="psel" style="left:${e.x * z}px;top:${e.y * z}px;width:${e.w * z}px;height:${e.h * z}px;transform:rotate(${Number(e.rot) || 0}deg);outline-color:${c}"></div>`;
             }
             if (p.ed) {
               const e = byId(p.ed);
@@ -12278,7 +12306,19 @@
         } catch (_) {}
         const authHeaders = () => ({ 'x-draftboard': '1', ...(authToken ? { authorization: 'Bearer ' + authToken } : {}) });
         async function api(path, opts = {}) {
-          const r = await fetch(path, {
+          if (typeof path !== 'string' || !path.startsWith('/api/') || path.includes('..') || path.includes('\\')) {
+            throw new Error('Invalid API path');
+          }
+          const safeUrl = new URL(path, location.origin);
+          if (safeUrl.origin !== location.origin || !safeUrl.pathname.startsWith('/api/')) {
+            throw new Error('Invalid API path');
+          }
+          const rest = safeUrl.pathname
+            .slice('/api/'.length)
+            .split('/')
+            .map((seg) => encodeURIComponent(decodeURIComponent(seg)))
+            .join('/');
+          const r = await fetch('/api/' + rest + safeUrl.search, {
             ...opts,
             headers: {
               ...(opts.body && !(opts.body instanceof Blob) ? { 'content-type': 'application/json' } : {}),
@@ -12385,15 +12425,16 @@
             return (await api(`/api/assets/${v.blob}`)).blob();
           },
           async create(d) {
-            const assets = {};
+            const assets = new Map();
             for (const [id, a] of Object.entries(d.assets))
               if (assetUsed(d, id)) {
                 const ref = await this.uploadAsset(dataUrlBlob(a.src));
-                assets[id] = { ...(a.f ? { f: a.f } : {}), ...ref, w: a.w, h: a.h };
+                assets.set(id, { ...(a.f ? { f: a.f } : {}), ...ref, w: a.w, h: a.h });
               }
-            const keys = {};
-            for (const [k, v] of keysOf(d)) keys[k] = v;
-            for (const [id, v] of Object.entries(assets)) keys['a:' + id] = v;
+            const keysMap = new Map();
+            for (const [k, v] of keysOf(d)) keysMap.set(k, v);
+            for (const [id, v] of assets) keysMap.set('a:' + id, v);
+            const keys = Object.fromEntries(keysMap);
             return (await api('/api/designs', { method: 'POST', body: JSON.stringify({ name: d.name, keys }) })).id;
           },
           async open(did) {
@@ -12945,7 +12986,7 @@
               (window.draftboardErrors || []).forEach(sendError);
               setLiveUI();
               const d = new URLSearchParams(location.search).get('d');
-              if (d && ID_RE.test(d)) openShared(d);
+              if (d && ID_RE.test(d)) openShared(encodeURIComponent(d));
               return;
             } catch (_) {
               return setLiveUI();
@@ -13047,15 +13088,18 @@
         }
         // Copies get new group ids, and labels and connectors inside the copy point at the copied shapes (_o is the original id).
         function remapGroups(list) {
-          const m = Object.create(null),
-            ids = Object.create(null); // no prototype: an id like "__proto__" from a file is just a name
+          const m = new Map(),
+            ids = new Map();
           list.forEach((e) => {
-            if (e._o) ids[e._o] = e.id;
+            if (e._o) ids.set(e._o, e.id);
           });
           list.forEach((e) => {
-            if (e.g) e.g = m[e.g] || (m[e.g] = 'g' + uid());
-            if (e.type === 'text' && e.lab) e.lab = ids[e.lab] || null;
-            if (e.type === 'conn') for (const k of ['a', 'b']) if (e[k] && ids[e[k].id]) e[k] = { ...e[k], id: ids[e[k].id] };
+            if (e.g) {
+              if (!m.has(e.g)) m.set(e.g, 'g' + uid());
+              e.g = m.get(e.g);
+            }
+            if (e.type === 'text' && e.lab) e.lab = ids.get(e.lab) || null;
+            if (e.type === 'conn') for (const k of ['a', 'b']) if (e[k] && ids.has(e[k].id)) e[k] = { ...e[k], id: ids.get(e[k].id) };
             delete e._o;
           });
           return list;
@@ -13101,36 +13145,41 @@
         }
         function payload() {
           const S = selEls(),
-            assets = {};
+            assets = new Map();
           S.forEach((e) => {
-            if (e.type === 'image' && doc.assets[e.asset]) assets[e.asset] = doc.assets[e.asset];
+            if (e.type === 'image' && isSafeProp(e.asset) && Object.hasOwn(doc.assets, e.asset)) assets.set(e.asset, doc.assets[e.asset]);
             const f = typeof e.font === 'string' && e.font.startsWith('custom:') && e.font.slice(7);
-            if (f && doc.assets[f]) assets[f] = doc.assets[f];
+            if (f && isSafeProp(f) && Object.hasOwn(doc.assets, f)) assets.set(f, doc.assets[f]);
           });
-          return { els: clone(S), assets };
+          return { els: clone(S), assets: Object.fromEntries(assets) };
         }
         function insertPayload(p) {
           if (!p || !Array.isArray(p.els) || !p.els.length) return;
           if (els().length + p.els.length > MAX_ELS) return toast(`A page can hold ${MAX_ELS.toLocaleString()} items at most`);
-          const fmap = {};
+          const fmap = new Map();
+          const newAssets = [],
+            queuedFonts = [];
           Object.entries(p.assets && typeof p.assets === 'object' ? p.assets : {}).forEach(([k, v]) => {
-            const a = ID_RE.test(k) && !doc.assets[k] && sAsset(v);
+            const a = ID_RE.test(k) && isSafeProp(k) && !Object.hasOwn(doc.assets, k) && sAsset(v);
             if (!a) return;
             if (isFontAsset(a)) {
-              const same = customFonts().find(([, b]) => b.src === a.src);
+              const allFonts = [...customFonts(), ...queuedFonts];
+              const same = allFonts.find(([, b]) => b.src === a.src);
               if (same) {
-                fmap[k] = same[0];
+                fmap.set(k, same[0]);
                 return;
               }
-              if (customFonts().length >= 20) return;
+              if (allFonts.length >= 20) return;
+              queuedFonts.push([k, a]);
             }
-            doc.assets[k] = a;
+            newAssets.push([k, a]);
           });
+          if (newAssets.length) Object.assign(doc.assets, Object.fromEntries(newAssets));
           const fixFont = (e) => {
             if (typeof e.font === 'string' && e.font.startsWith('custom:')) {
               const fid = e.font.slice(7);
-              if (fmap[fid]) e.font = 'custom:' + fmap[fid];
-              else if (!doc.assets[fid]) e.font = DEF.text.font;
+              if (fmap.has(fid)) e.font = 'custom:' + fmap.get(fid);
+              else if (!Object.hasOwn(doc.assets, fid)) e.font = DEF.text.font;
             }
             return e;
           };
@@ -13151,28 +13200,37 @@
           const props = {};
           [...STYLE_KEYS.common, ...STYLE_KEYS[e.type]].forEach((k) => (props[k] = clone(e[k] ?? null)));
           const fid = typeof props.font === 'string' && props.font.startsWith('custom:') && props.font.slice(7);
-          styleClip = { type: e.type, props, fonts: fid && doc.assets[fid] ? { [fid]: doc.assets[fid] } : null };
+          styleClip = {
+            type: e.type,
+            props,
+            fonts: fid && isSafeProp(fid) && Object.hasOwn(doc.assets, fid) ? Object.fromEntries([[fid, doc.assets[fid]]]) : null,
+          };
           toast('Style copied');
           renderInspector(true);
         }
         function pasteStyle() {
           if (!styleClip) return;
+          const newFonts = [];
           Object.entries(styleClip.fonts || {}).forEach(([k, a]) => {
-            if (doc.assets[k]) return;
+            if (!isSafeProp(k) || Object.hasOwn(doc.assets, k)) return;
             if (isFontAsset(a) && (customFonts().some(([, b]) => b.src === a.src) || customFonts().length >= 20)) return;
-            doc.assets[k] = a;
+            newFonts.push([k, a]);
           });
+          if (newFonts.length) Object.assign(doc.assets, Object.fromEntries(newFonts));
           if (styleClip.fonts) renderAssets();
           selEls()
             .filter((e) => !e.lock)
             .forEach((e) => {
+              const patch = [];
               Object.entries(styleClip.props).forEach(([k, v]) => {
                 const ok =
-                  STYLE_KEYS.common.includes(k) ||
-                  STYLE_KEYS[e.type].includes(k) ||
-                  (k === 'stroke' && (e.type === 'line' || e.type === 'path'));
-                if (ok) e[k] = clone(v);
+                  isSafeProp(k) &&
+                  (STYLE_KEYS.common.includes(k) ||
+                    STYLE_KEYS[e.type].includes(k) ||
+                    (k === 'stroke' && (e.type === 'line' || e.type === 'path')));
+                if (ok) patch.push([k, clone(v)]);
               });
+              if (patch.length) Object.assign(e, Object.fromEntries(patch));
               if (
                 styleClip.type !== e.type &&
                 SHAPEY[e.type] &&
@@ -13447,12 +13505,18 @@
             : 'Save colours with the Save button next to any colour in the panel on the right.';
           const ids = Object.keys(doc.assets).filter((id) => !isFontAsset(doc.assets[id]));
           $('#palnote').hidden = !!ids.length;
-          $('#palimgs').innerHTML = ids
-            .map(
-              (id) =>
-                `<button data-pal="${id}" title="Make a palette from this image"><img alt="Uploaded image" src="${doc.assets[id].src}"></button>`,
-            )
-            .join('');
+          const palImgsEl = $('#palimgs');
+          palImgsEl.textContent = '';
+          for (const id of ids) {
+            const btn = document.createElement('button');
+            btn.dataset.pal = id;
+            btn.title = 'Make a palette from this image';
+            const img = new Image();
+            img.alt = 'Uploaded image';
+            img.src = safeImgSrc(doc.assets[id].src);
+            btn.appendChild(img);
+            palImgsEl.appendChild(btn);
+          }
           $('#palout').innerHTML = palCur.map((c) => swatch(c)).join('');
           $('#b-savepal').hidden = !palCur.length;
           const [h, s, l] = hexHsl($('#harmbase').value);
@@ -13478,8 +13542,8 @@
           $('#harms').innerHTML = rows
             .map(([n, cs]) => `<div class="harm"><span>${n}</span>${cs.map((c) => swatch(c)).join('')}</div>`)
             .join('');
-          const a = $('#ct1').value,
-            b = $('#ct2').value;
+          const a = isHex($('#ct1').value) ? esc($('#ct1').value) : '#000000',
+            b = isHex($('#ct2').value) ? esc($('#ct2').value) : '#ffffff';
           $('#ctout').innerHTML =
             `<div style="background:${b};color:${a};border-radius:8px;padding:10px 12px;font-weight:700">Sample text Aa</div>` +
             contrastHTML(a, b, '');
@@ -13681,7 +13745,7 @@
           const { v, f } = await modal(
             'Custom export',
             `<div class="geo"><label class="f"><span>Format</span><select name="fmt"><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WebP</option></select></label>
-    <label class="f"><span>Width in pixels</span><input type="number" name="w" min="16" max="8000" value="${doc.w}"></label></div>
+    <label class="f"><span>Width in pixels</span><input type="number" name="w" min="16" max="8000" value="${Number(doc.w) || 1080}"></label></div>
     <label class="f" style="margin-top:10px"><span>Quality for JPG and WebP (%)</span><input type="number" name="q" min="10" max="100" value="88"></label>
     <div style="display:grid;gap:6px;margin-top:12px"><label><input type="radio" name="pages" value="cur" checked> This page</label><label><input type="radio" name="pages" value="all"> All pages, as a zip</label>
     <label><input type="checkbox" name="tr"> Transparent background (PNG and WebP)</label></div>`,
@@ -13801,12 +13865,18 @@
                 else e.ts = null;
               }
               if (e.tk) {
+                const nextTk = [],
+                  patch = [];
                 for (const [k, i] of Object.entries(e.tk)) {
+                  if (!isSafeProp(k)) continue;
                   const c = doc.ds.colors[i];
-                  if (c) e[k] = c.c;
-                  else delete e.tk[k];
+                  if (c) {
+                    patch.push([k, c.c]);
+                    nextTk.push([k, i]);
+                  }
                 }
-                if (!Object.keys(e.tk).length) e.tk = null;
+                if (patch.length) Object.assign(e, Object.fromEntries(patch));
+                e.tk = nextTk.length ? Object.fromEntries(nextTk) : null;
               }
             });
           });
@@ -13814,11 +13884,12 @@
         function dsReindexAfterDelete(i) {
           const fix = (o) => {
             if (!o) return o;
+            const next = [];
             for (const [k, v] of Object.entries(o)) {
-              if (v === i) delete o[k];
-              else if (v > i) o[k] = v - 1;
+              if (!isSafeProp(k) || v === i) continue;
+              next.push([k, v > i ? v - 1 : v]);
             }
-            return Object.keys(o).length ? o : null;
+            return next.length ? Object.fromEntries(next) : null;
           };
           doc.pages.forEach((p) => {
             if (p.tk === i) p.tk = null;
@@ -13832,7 +13903,7 @@
           $('#dscolors').innerHTML = ds.colors
             .map(
               (c, i) =>
-                `<div class="dsrow"><input type="color" data-dsc="${i}" value="${c.c}" aria-label="${esc(c.n)} colour"><input type="text" data-dsn="${i}" value="${esc(c.n)}" aria-label="Colour name"><button class="mini" data-dsdel="${i}" aria-label="Remove ${esc(c.n)}">✕</button></div>`,
+                `<div class="dsrow"><input type="color" data-dsc="${i}" value="${esc(c.c)}" aria-label="${esc(c.n)} colour"><input type="text" data-dsn="${i}" value="${esc(c.n)}" aria-label="Colour name"><button class="mini" data-dsdel="${i}" aria-label="Remove ${esc(c.n)}">✕</button></div>`,
             )
             .join('');
           const fopts = (v) =>
@@ -13846,10 +13917,10 @@
               ([
                 k,
                 s,
-              ]) => `<div class="dsstyle"><button class="dsprev" data-dsadd="${k}" title="Add ${s.n} text" style="font-family:'${ds.fonts[s.f]}',sans-serif;font-weight:${s.b ? 700 : 400};${s.up ? 'text-transform:uppercase;letter-spacing:.06em;' : ''}">${s.n}</button>
-    <label class="f"><span>Size (px)</span><input type="number" data-dss="${k}" value="${Math.round(s.s * doc.w)}" min="4" max="2000"></label>
-    <label class="f"><span>Font</span><select data-dsf="${k}"><option value="head" ${s.f === 'head' ? 'selected' : ''}>Heading</option><option value="body" ${s.f === 'body' ? 'selected' : ''}>Body</option></select></label>
-    <button class="mini" data-dsb="${k}" aria-pressed="${s.b}" title="Bold">B</button></div>`,
+              ]) => `<div class="dsstyle"><button class="dsprev" data-dsadd="${esc(k)}" title="Add ${esc(s.n)} text" style="font-family:'${esc(ds.fonts[s.f])}',sans-serif;font-weight:${s.b ? 700 : 400};${s.up ? 'text-transform:uppercase;letter-spacing:.06em;' : ''}">${esc(s.n)}</button>
+    <label class="f"><span>Size (px)</span><input type="number" data-dss="${esc(k)}" value="${Math.round(s.s * doc.w)}" min="4" max="2000"></label>
+    <label class="f"><span>Font</span><select data-dsf="${esc(k)}"><option value="head" ${s.f === 'head' ? 'selected' : ''}>Heading</option><option value="body" ${s.f === 'body' ? 'selected' : ''}>Body</option></select></label>
+    <button class="mini" data-dsb="${esc(k)}" aria-pressed="${!!s.b}" title="Bold">B</button></div>`,
             )
             .join('');
           const used = doc.pages.reduce((n, p) => n + p.els.filter((e) => e.ts || e.tk).length, 0);
@@ -13966,22 +14037,28 @@
         }
         function tokensJSON() {
           const ds = doc.ds,
-            colors = {};
-          ds.colors.forEach((c) => (colors[slug(c.n)] = { $type: 'color', $value: c.c, name: c.n }));
-          const text = {};
-          Object.entries(ds.styles).forEach(
-            ([k, s]) =>
-              (text[k] = {
-                name: s.n,
-                fontFamily: ds.fonts[s.f],
-                fontSize: Math.round(s.s * doc.w) + 'px',
-                fontWeight: s.b ? 700 : 400,
-                lineHeight: s.lh,
-                letterSpacing: s.ls + 'em',
-                textTransform: s.up ? 'uppercase' : 'none',
-              }),
-          );
-          return { name: doc.name + ' design system', colors, fonts: { heading: ds.fonts.head, body: ds.fonts.body }, textStyles: text };
+            colors = new Map();
+          ds.colors.forEach((c) => {
+            colors.set(slug(c.n), { $type: 'color', $value: c.c, name: c.n });
+          });
+          const text = new Map();
+          Object.entries(ds.styles).forEach(([k, s]) => {
+            text.set(k, {
+              name: s.n,
+              fontFamily: ds.fonts[s.f],
+              fontSize: Math.round(s.s * doc.w) + 'px',
+              fontWeight: s.b ? 700 : 400,
+              lineHeight: s.lh,
+              letterSpacing: s.ls + 'em',
+              textTransform: s.up ? 'uppercase' : 'none',
+            });
+          });
+          return {
+            name: doc.name + ' design system',
+            colors: Object.fromEntries(colors),
+            fonts: { heading: ds.fonts.head, body: ds.fonts.body },
+            textStyles: Object.fromEntries(text),
+          };
         }
         function tokensCSS() {
           const ds = doc.ds;
@@ -14018,7 +14095,7 @@
             .map((c, i) =>
               c.done && !showResolved
                 ? ''
-                : `<button class="pin ${c.done ? 'done' : ''} ${openCmt === c.id ? 'on' : ''}" data-cmt="${c.id}" style="left:${c.x * z}px;top:${c.y * z}px" aria-label="Comment ${i + 1}">${i + 1}</button>`,
+                : `<button class="pin ${c.done ? 'done' : ''} ${openCmt === c.id ? 'on' : ''}" data-cmt="${esc(c.id)}" style="left:${c.x * z}px;top:${c.y * z}px" aria-label="Comment ${i + 1}">${i + 1}</button>`,
             )
             .join('');
         }
@@ -14137,8 +14214,15 @@
           return linkOK(el.link) ? { url: el.link } : null;
         }
         function openUrl(u) {
+          let parsed;
+          try {
+            parsed = new URL(String(u));
+          } catch (_) {
+            return;
+          }
+          if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:' && parsed.protocol !== 'mailto:') return;
           const a = document.createElement('a');
-          a.href = u;
+          a.href = parsed.href;
           a.target = '_blank';
           a.rel = 'noopener noreferrer';
           document.body.appendChild(a);
@@ -14321,17 +14405,17 @@ addEventListener('resize', fit); fit();
         function exportHandoff() {
           const enc = new TextEncoder(),
             files = [],
-            names = {};
+            names = new Map();
           Object.entries(doc.assets).forEach(([id, a], i) => {
-            names[id] = `assets/image-${String(i + 1).padStart(2, '0')}.${assetExt(a)}`;
+            names.set(id, `assets/image-${String(i + 1).padStart(2, '0')}.${assetExt(a)}`);
           });
           doc.pages.forEach((p, i) =>
             files.push({
               name: `page-${String(i + 1).padStart(2, '0')}.html`,
-              data: enc.encode(pageHTML(p, (id) => names[id] || '', `${doc.name} · page ${i + 1}`)),
+              data: enc.encode(pageHTML(p, (id) => names.get(id) || '', `${doc.name} · page ${i + 1}`)),
             }),
           );
-          Object.entries(names).forEach(([id, n]) => {
+          names.forEach((n, id) => {
             if (!doc.pages.some((p) => p.els.some((e) => e.asset === id))) return;
             let raw = dataBytes(doc.assets[id].src);
             if (n.endsWith('.svg')) {
@@ -14770,8 +14854,8 @@ addEventListener('resize', fit); fit();
         };
         const ICON_NAMES = Object.keys(ICONS);
         function iconSvg(el, z) {
-          const d = ICONS[el.icon] || ICONS.star;
-          return `<svg width="${el.w * z}" height="${el.h * z}" viewBox="0 0 24 24"><path d="${d}" fill="${esc(el.fill || 'transparent')}" stroke="${esc(el.stroke)}" stroke-width="${el.sw}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
+          const d = Object.hasOwn(ICONS, el.icon) ? ICONS[el.icon] : ICONS.star;
+          return `<svg width="${el.w * z}" height="${el.h * z}" viewBox="0 0 24 24"><path d="${d}" fill="${esc(el.fill || 'transparent')}" stroke="${esc(el.stroke)}" stroke-width="${Number(el.sw) || 0}" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
         }
         function drawIcon(ctx, el) {
           const s = Math.min(el.w, el.h) / 24;
@@ -15116,18 +15200,20 @@ addEventListener('resize', fit); fit();
             : `M${r1(p.cx)} ${r1(p.cy)}L${pt(p.r1, p.a0)}A${p.r1} ${p.r1} 0 ${big} 1 ${pt(p.r1, p.a1)}Z`;
         }
         function primsSvg(P, el, z) {
-          const f = esc(`'${el.font}', sans-serif`);
+          const f = esc(`'${el.font}', sans-serif`),
+            ew = Number(el.w) || 0,
+            eh = Number(el.h) || 0;
           const body = P.map((p) => {
-            const op = p.op != null && p.op < 1 ? ` opacity="${p.op}"` : '';
+            const op = p.op != null && p.op < 1 ? ` opacity="${Number(p.op) || 0}"` : '';
             if (p.k === 'rect')
               return `<rect x="${r1(p.x)}" y="${r1(p.y)}" width="${r1(p.w)}" height="${r1(p.h)}" rx="${r1(p.r || 0)}" fill="${esc(p.fill)}"${op}/>`;
             if (p.k === 'poly')
               return `<polyline points="${p.pts.map((q) => q.map(r1).join(',')).join(' ')}" fill="none" stroke="${esc(p.stroke)}" stroke-width="${r1(p.sw)}" stroke-linejoin="round" stroke-linecap="round"${op}/>`;
             if (p.k === 'circ') return `<circle cx="${r1(p.cx)}" cy="${r1(p.cy)}" r="${r1(p.r)}" fill="${esc(p.fill)}"/>`;
             if (p.k === 'arc') return `<path d="${arcD(p)}" fill="${esc(p.fill)}" fill-rule="evenodd"/>`;
-            return `<text x="${r1(p.x)}" y="${r1(p.y)}" font-family="${f}" font-size="${r1(p.size)}" font-weight="${p.bold ? 700 : 400}" fill="${esc(p.fill)}" text-anchor="${p.align}" dominant-baseline="central"${op}>${esc(p.t)}</text>`;
+            return `<text x="${r1(p.x)}" y="${r1(p.y)}" font-family="${f}" font-size="${r1(p.size)}" font-weight="${p.bold ? 700 : 400}" fill="${esc(p.fill)}" text-anchor="${esc(p.align)}" dominant-baseline="central"${op}>${esc(p.t)}</text>`;
           }).join('');
-          return `<svg width="${el.w * z}" height="${el.h * z}" viewBox="0 0 ${el.w} ${el.h}">${body}</svg>`;
+          return `<svg width="${ew * z}" height="${eh * z}" viewBox="0 0 ${ew} ${eh}">${body}</svg>`;
         }
         function drawPrims(ctx, P, el) {
           if ('letterSpacing' in ctx) ctx.letterSpacing = '0px';
@@ -15233,7 +15319,7 @@ addEventListener('resize', fit); fit();
         }
         function curvedSvg(el, z) {
           const g = curveGeom(el);
-          return `<svg width="${g.w * z}" height="${g.h * z}" viewBox="0 0 ${g.w} ${g.h}" overflow="visible"><g font-family="${esc(`'${el.font}', sans-serif`)}" font-size="${el.size}" font-weight="${el.bold ? 700 : 400}" font-style="${el.it ? 'italic' : 'normal'}" fill="${esc(el.color)}"${el.tsw > 0 ? ` stroke="${esc(el.tsc)}" stroke-width="${el.tsw}" stroke-linejoin="round"` : ''}>${g.glyphs
+          return `<svg width="${g.w * z}" height="${g.h * z}" viewBox="0 0 ${g.w} ${g.h}" overflow="visible"><g font-family="${esc(`'${el.font}', sans-serif`)}" font-size="${Number(el.size) || 0}" font-weight="${el.bold ? 700 : 400}" font-style="${el.it ? 'italic' : 'normal'}" fill="${esc(el.color)}"${el.tsw > 0 ? ` stroke="${esc(el.tsc)}" stroke-width="${Number(el.tsw) || 0}" stroke-linejoin="round"` : ''}>${g.glyphs
             .filter((q) => q.ch.trim())
             .map(
               (q) =>
@@ -15385,7 +15471,7 @@ addEventListener('resize', fit); fit();
             list = (await store.vall(doc.id)).sort((a, b) => b.at - a.at);
           } catch (_) {}
           const body = `<div class="row" style="margin-bottom:12px"><input type="text" name="vn" placeholder="Name this version, e.g. Sent to client" style="flex:2"><button type="button" data-v="save" class="primary" style="flex:1">Save version</button></div>
-    ${list.length ? `<div class="dgrid">${list.map((r) => `<div class="dcard"><img alt="" src="${r.thumb || ''}"><div><b>${esc(r.name)}</b><small>${new Date(r.at).toLocaleString()}${r.auto ? ' · automatic' : ''}</small><div class="row"><button type="button" data-v="restore:${r.id}">Restore</button><button type="button" data-v="vdel:${r.id}">Delete</button></div></div></div>`).join('')}</div>` : '<p style="color:var(--muted)">No versions yet. Draftboard also saves one automatically every 15 minutes while you edit.</p>'}`;
+    ${list.length ? `<div class="dgrid">${list.map((r) => `<div class="dcard"><img alt="" src="${esc(safeImgSrc(r.thumb))}"><div><b>${esc(r.name)}</b><small>${new Date(r.at).toLocaleString()}${r.auto ? ' · automatic' : ''}</small><div class="row"><button type="button" data-v="restore:${esc(r.id)}">Restore</button><button type="button" data-v="vdel:${esc(r.id)}">Delete</button></div></div></div>`).join('')}</div>` : '<p style="color:var(--muted)">No versions yet. Draftboard also saves one automatically every 15 minutes while you edit.</p>'}`;
           const { v, f } = await modal('Version history', body, [{ label: 'Close', v: 'x' }]);
           if (!v || v === 'x') return;
           if (v === 'save') {
@@ -17069,9 +17155,18 @@ addEventListener('resize', fit); fit();
         function renderAssets() {
           renderFontList();
           const ids = Object.keys(doc.assets).filter((id) => !isFontAsset(doc.assets[id]));
-          $('#assets').innerHTML = ids
-            .map((id) => `<button data-asset="${id}" title="Add to page"><img alt="Uploaded image" src="${doc.assets[id].src}"></button>`)
-            .join('');
+          const assetsEl = $('#assets');
+          assetsEl.textContent = '';
+          for (const id of ids) {
+            const btn = document.createElement('button');
+            btn.dataset.asset = id;
+            btn.title = 'Add to page';
+            const img = new Image();
+            img.alt = 'Uploaded image';
+            img.src = safeImgSrc(doc.assets[id].src);
+            btn.appendChild(img);
+            assetsEl.appendChild(btn);
+          }
         }
         $('#assets').addEventListener('click', (e) => {
           const b = e.target.closest('[data-asset]');
@@ -17151,7 +17246,7 @@ addEventListener('resize', fit); fit();
           $('#dsbtns').innerHTML = Object.entries(doc.ds.styles)
             .map(
               ([k, s]) =>
-                `<button class="tbtn" data-dsadd="${k}" style="font-family:'${doc.ds.fonts[s.f]}',sans-serif;font-weight:${s.b ? 700 : 400};font-size:${[22, 19, 16, 14, 12][Object.keys(doc.ds.styles).indexOf(k)] || 14}px;${s.up ? 'text-transform:uppercase;letter-spacing:.06em' : ''}">${s.n} <small style="color:var(--muted);font:400 12px Schibsted Grotesk,sans-serif;text-transform:none;letter-spacing:0">${Math.round(s.s * doc.w)} px</small></button>`,
+                `<button class="tbtn" data-dsadd="${esc(k)}" style="font-family:'${esc(doc.ds.fonts[s.f])}',sans-serif;font-weight:${s.b ? 700 : 400};font-size:${[22, 19, 16, 14, 12][Object.keys(doc.ds.styles).indexOf(k)] || 14}px;${s.up ? 'text-transform:uppercase;letter-spacing:.06em' : ''}">${esc(s.n)} <small style="color:var(--muted);font:400 12px Schibsted Grotesk,sans-serif;text-transform:none;letter-spacing:0">${Math.round(s.s * doc.w)} px</small></button>`,
             )
             .join('');
         }
@@ -18051,7 +18146,7 @@ addEventListener('resize', fit); fit();
           if (m.hidden) modalBack = document.activeElement;
           closeMenus();
           behind(true);
-          m.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-h"><h2 id="dlg-h">${esc(title)}</h2><form>${body}<div class="acts">${buttons.map((b) => `<button type="button" data-v="${b.v}" class="${b.primary ? 'primary' : ''}">${b.label}</button>`).join('')}</div></form></div>`;
+          m.innerHTML = `<div class="dlg" role="dialog" aria-modal="true" aria-labelledby="dlg-h"><h2 id="dlg-h">${esc(title)}</h2><form>${body}<div class="acts">${buttons.map((b) => `<button type="button" data-v="${esc(b.v)}" class="${b.primary ? 'primary' : ''}">${esc(b.label)}</button>`).join('')}</div></form></div>`;
           m.hidden = false;
           m.querySelector('form').onsubmit = (e) => e.preventDefault();
           setTimeout(
@@ -18263,9 +18358,12 @@ addEventListener('resize', fit); fit();
           );
         }
         function presetPicker(w, h) {
-          return `<div class="presets">${PRESETS.map((p, i) => `<label><input type="radio" name="p" value="${i}" ${p.w === w && p.h === h ? 'checked' : ''}><i style="${p.w >= p.h ? 'width:24px' : 'height:24px'};aspect-ratio:${p.w}/${p.h}"></i><span>${p.n.replace(/, \d+ dpi$/, '')}<small>${p.w} × ${p.h}${p.dpi ? `, ${p.dpi} dpi` : ''}</small></span></label>`).join('')}</div>
-    <div class="geo"><label class="f"><span>Width (px)</span><input type="number" name="w" min="16" max="8000" value="${w}"></label><label class="f"><span>Height (px)</span><input type="number" name="h" min="16" max="8000" value="${h}"></label></div>
-    <input type="hidden" name="dpi" value="${doc ? doc.dpi : 96}">`;
+          const nw = Number(w) || 1080,
+            nh = Number(h) || 1080,
+            ndpi = Number(doc ? doc.dpi : 96) || 96;
+          return `<div class="presets">${PRESETS.map((p, i) => `<label><input type="radio" name="p" value="${i}" ${p.w === nw && p.h === nh ? 'checked' : ''}><i style="${p.w >= p.h ? 'width:24px' : 'height:24px'};aspect-ratio:${p.w}/${p.h}"></i><span>${p.n.replace(/, \d+ dpi$/, '')}<small>${p.w} × ${p.h}${p.dpi ? `, ${p.dpi} dpi` : ''}</small></span></label>`).join('')}</div>
+    <div class="geo"><label class="f"><span>Width (px)</span><input type="number" name="w" min="16" max="8000" value="${nw}"></label><label class="f"><span>Height (px)</span><input type="number" name="h" min="16" max="8000" value="${nh}"></label></div>
+    <input type="hidden" name="dpi" value="${ndpi}">`;
         }
         $('#modal').addEventListener('change', (e) => {
           if (e.target.name !== 'p') return;
@@ -18719,8 +18817,8 @@ addEventListener('resize', fit); fit();
             .map(
               (
                 r,
-              ) => `<div class="dcard ${r.id === doc.id ? 'cur' : ''}"><img alt="" src="${r.thumb || ''}"><div><b>${esc(r.name)}</b><small>${new Date(r.updated).toLocaleString()}</small>
-      <div class="row">${r.id === doc.id ? '<small>Open now</small>' : `<button type="button" data-v="open:${r.id}">Open</button><button type="button" data-v="del:${r.id}">Delete</button>`}</div></div></div>`,
+              ) => `<div class="dcard ${r.id === doc.id ? 'cur' : ''}"><img alt="" src="${esc(safeImgSrc(r.thumb))}"><div><b>${esc(r.name)}</b><small>${new Date(r.updated).toLocaleString()}</small>
+      <div class="row">${r.id === doc.id ? '<small>Open now</small>' : `<button type="button" data-v="open:${esc(r.id)}">Open</button><button type="button" data-v="del:${esc(r.id)}">Delete</button>`}</div></div></div>`,
             )
             .join('')}</div>`;
           const { v } = await modal('My designs', body, [{ label: 'Close', v: 'x' }]);
@@ -19033,7 +19131,7 @@ addEventListener('resize', fit); fit();
         const runFont = (el, st) => `${st.i ? 'italic ' : ''}${st.b ? 700 : 400} ${el.size}px "${el.font}", sans-serif`;
         function runSpanCSS(el, st, z) {
           const dec = [st.u && 'underline', st.s && 'line-through'].filter(Boolean).join(' ') || 'none';
-          return `font-weight:${st.b ? 700 : 400};font-style:${st.i ? 'italic' : 'normal'};text-decoration:${dec};color:${st.c}`;
+          return `font-weight:${st.b ? 700 : 400};font-style:${st.i ? 'italic' : 'normal'};text-decoration:${dec};color:${esc(st.c)}`;
         }
         function runsHTML(el, z = 1) {
           const runs = runsOf(el);
@@ -19045,7 +19143,7 @@ addEventListener('resize', fit); fit();
                   ['b', 'i', 'u', 's']
                     .filter((k) => typeof r[k] === 'boolean')
                     .map((k) => ` data-${k}="${r[k] ? 1 : 0}"`)
-                    .join('') + (r.c ? ` data-c="${r.c}"` : '');
+                    .join('') + (r.c ? ` data-c="${esc(r.c)}"` : '');
               return `<span${data} style="${runSpanCSS(el, st, z)}">${esc(r.t)}</span>`;
             })
             .join('');
@@ -20088,8 +20186,9 @@ addEventListener('resize', fit); fit();
                 ...p.els.map((e) => typeof e.font === 'string' && e.font.startsWith('custom:') && e.font.slice(7)),
               ].filter(Boolean),
             ),
-            assets = {};
-          for (const id of ids) if (doc.assets[id]) assets[id] = doc.assets[id];
+            assetsMap = new Map();
+          for (const id of ids) if (isSafeProp(id) && Object.hasOwn(doc.assets, id)) assetsMap.set(id, doc.assets[id]);
+          const assets = Object.fromEntries(assetsMap);
           const pg = { ...sPageProps(p), notes: '', id: uid(), comments: [], els: p.els.map((e) => clone(e)) };
           let thumb = pageCanvas(p, 240 / Math.max(doc.w, doc.h)).toDataURL('image/jpeg', 0.7);
           if (thumb.length > 40000) thumb = pageCanvas(p, 160 / Math.max(doc.w, doc.h)).toDataURL('image/jpeg', 0.55);
@@ -20474,16 +20573,23 @@ addEventListener('resize', fit); fit();
               continue;
             }
             if (/^\s*\|.*\|\s*$/.test(l)) {
+              const splitRow = (line) => {
+                const s = line.trim().slice(1, -1),
+                  cells = [];
+                let cur = '';
+                for (let j = 0; j < s.length; j++) {
+                  if (s[j] === '\\' && j + 1 < s.length && (s[j + 1] === '|' || s[j + 1] === '\\')) cur += s[++j];
+                  else if (s[j] === '|') {
+                    cells.push(inline(cur.trim()));
+                    cur = '';
+                  } else cur += s[j];
+                }
+                cells.push(inline(cur.trim()));
+                return cells;
+              };
               const rows = [];
               for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++)
-                if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i]))
-                  rows.push(
-                    lines[i]
-                      .trim()
-                      .slice(1, -1)
-                      .split('|')
-                      .map((c) => inline(c.trim())),
-                  );
+                if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(splitRow(lines[i]));
               i--;
               out.push({ k: 'table', cells: rows });
               continue;
@@ -20977,7 +21083,7 @@ addEventListener('resize', fit); fit();
         // ---------- export as Markdown: every page's words, in reading order ----------
         function designMarkdown() {
           const out = [`# ${doc.name.replace(/\n/g, ' ')}`, ''],
-            cell = (s) => String(s).replace(/\|/g, '\\|').replace(/\n/g, ' ');
+            cell = (s) => String(s).replace(/\\/g, '\\\\').replace(/\|/g, '\\|').replace(/\n/g, ' ');
           const mdTable = (rows) =>
             rows.length
               ? [
@@ -21970,8 +22076,8 @@ addEventListener('resize', fit); fit();
             start = list.some((x) => x[0] === first) ? first : list[0][0];
           const { v, f } = await modal(
             'Replace a colour everywhere',
-            `<p style="margin:0 0 6px">Colour to replace</p><div class="cpick" role="radiogroup" aria-label="Colour to replace">${list.map(([c, k]) => `<label style="background:${c}" title="${c}, used ${k} time${k === 1 ? '' : 's'}"><input type="radio" name="from" value="${c}" aria-label="${c}, used ${k} times" ${c === start ? 'checked' : ''}></label>`).join('')}</div>
-    <label class="cw" style="gap:10px;margin-top:12px"><input type="color" name="to" value="${start}" style="width:44px;height:34px;border:0;padding:0;background:none"> New colour</label><p class="note" style="margin:10px 0 0">Changes it on every page: fills, text, borders, gradients, shadows and backgrounds. Pictures aren't changed.</p>`,
+            `<p style="margin:0 0 6px">Colour to replace</p><div class="cpick" role="radiogroup" aria-label="Colour to replace">${list.map(([c, k]) => `<label style="background:${esc(c)}" title="${esc(c)}, used ${k} time${k === 1 ? '' : 's'}"><input type="radio" name="from" value="${esc(c)}" aria-label="${esc(c)}, used ${k} times" ${c === start ? 'checked' : ''}></label>`).join('')}</div>
+    <label class="cw" style="gap:10px;margin-top:12px"><input type="color" name="to" value="${esc(start)}" style="width:44px;height:34px;border:0;padding:0;background:none"> New colour</label><p class="note" style="margin:10px 0 0">Changes it on every page: fills, text, borders, gradients, shadows and backgrounds. Pictures aren't changed.</p>`,
             [
               { label: 'Cancel', v: 'x' },
               { label: 'Replace', v: 'ok', primary: true },

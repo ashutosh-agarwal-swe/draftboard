@@ -133,8 +133,14 @@ for (const [file, colorScheme, w, h, scale] of [
   const phone = w < 600,
     shot = await S.page({ viewport: { width: w, height: h }, colorScheme, deviceScaleFactor: 2, hasTouch: phone, isMobile: phone }),
     d = DESIGNS.poster;
+  await shot.evaluate(
+    (data) => {
+      window.__artData = data;
+    },
+    { size: d.size, bg: d.bg, els: d.els },
+  );
   await shot.ev(
-    `(() => { loadDoc(newDoc(${d.size})); doc.name = 'Low Tide poster'; $('#docname').value = doc.name; page().bg = ${JSON.stringify(d.bg)}; for (const [t, o] of ${JSON.stringify(d.els)}) els().push(mk(t, o)); done(); fitZoom(); render(); })()`,
+    "(() => { const d = window.__artData; loadDoc(newDoc(...d.size)); doc.name = 'Low Tide poster'; $('#docname').value = doc.name; page().bg = d.bg; for (const [t, o] of d.els) els().push(mk(t, o)); done(); fitZoom(); render(); })()",
   );
   if (!phone) await shot.click('[data-tab=shapes]');
   await shot.ev(`(sel = ${phone ? '[]' : '[els()[0].id]'}, render(), 0)`);

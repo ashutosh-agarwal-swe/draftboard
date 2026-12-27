@@ -32,8 +32,35 @@ const one = (html, re) => {
   assert.equal(all.length, 1, `${re} found ${all.length} times`);
   return all[0][1].replace(/&amp;/g, '&');
 };
+const stripTags = (s) => {
+  let prev;
+  let text = String(s);
+  do {
+    prev = text;
+    text = text.replace(/<[^>]+>/g, '');
+  } while (text !== prev);
+  return text.replace(/[<>]/g, '');
+};
+const inlineScripts = (html) => {
+  const outScripts = [];
+  for (let pos = 0; ;) {
+    const open = html.indexOf('<script>', pos);
+    if (open === -1) break;
+    const start = open + '<script>'.length;
+    const close = html.indexOf('</script>', start);
+    if (close === -1) break;
+    outScripts.push(html.slice(start, close));
+    pos = close + '</script>'.length;
+  }
+  return outScripts;
+};
 // `/a/` → a/index.html
-const fileFor = (p) => path.join(out, p.endsWith('/') ? `${p}index.html` : p);
+const outRoot = path.resolve(out);
+const fileFor = (p) => {
+  const clean = new URL(p, 'http://localhost').pathname;
+  const resolved = path.resolve(outRoot, '.' + (clean.endsWith('/') ? `${clean}index.html` : clean));
+  return resolved.startsWith(outRoot + path.sep) ? resolved : null;
+};
 
 test('every page has its own title, description and heading, in sensible lengths', () => {
   assert.equal(pages.length, 10);
@@ -87,7 +114,7 @@ test('structured data is valid JSON and matches the page', () => {
   assert.equal(app.offers.price, '0');
   assert.equal(app.url, `${cfg.url}editor/`);
   assert.equal(app.softwareVersion, made.version);
-  const plain = (s) => s.replace(/<[^>]+>/g, '').replace(/(\s|&nbsp;|\u00a0)+/g, ' ');
+  const plain = (s) => stripTags(s).replace(/(\s|&nbsp;|\u00a0)+/g, ' ');
   for (const at of ['/', '/fr/']) {
     const front = pages.find(([p]) => p === at)[1];
     const faq = read(front).find((x) => x['@type'] === 'FAQPage');
@@ -123,17 +150,17 @@ test('each page allows only its own scripts and styles', () => {
     assert.match(csp, /^default-src 'none'/);
     const sha = (s) => `'sha256-${crypto.createHash('sha256').update(s).digest('base64')}'`;
     if (at === '/editor/') {
-      const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+      const scripts = inlineScripts(html);
       assert.ok(scripts.length >= 1);
-      for (const s of scripts) assert.ok(csp.includes(sha(s[1])));
+      for (const s of scripts) assert.ok(csp.includes(sha(s)));
       assert.match(csp, /connect-src 'none'/);
       assert.doesNotMatch(csp, /https?:/);
       assert.doesNotMatch(head(html), /fonts\.(googleapis|gstatic)/);
     } else {
       assert.ok(csp.includes(sha(/<style>([\s\S]*?)<\/style>/.exec(html)[1])));
-      const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+      const scripts = inlineScripts(html);
       assert.equal(scripts.length, at === '/' || at === '/fr/' ? 1 : 0, 'only the mat on the front pages moves');
-      for (const x of scripts) assert.ok(csp.includes(sha(x[1])));
+      for (const x of scripts) assert.ok(csp.includes(sha(x)));
       assert.doesNotMatch(csp, /https?:/);
     }
   }
@@ -210,7 +237,7 @@ test('French pages: plain section addresses, spaces that cannot break, and menu 
   for (const at of ['/fr/', '/fr/accessibilite/', '/fr/confidentialite/', '/fr/conditions/']) {
     const html = pages.find(([p]) => p === at)[1];
     for (const [, id] of html.matchAll(/<h2 id="([^"]+)"/g)) assert.match(id, /^[a-z]+(-[a-z]+)*$/, id);
-    const words = html.slice(html.indexOf('<main'), html.indexOf('</footer>')).replace(/<[^>]+>/g, '');
+    const words = stripTags(html.slice(html.indexOf('<main'), html.indexOf('</footer>')));
     assert.doesNotMatch(words, / [:?!]/);
     assert.doesNotMatch(one(head(html), /<meta name="description" content="([^"]+)"/g), / [:?!]/);
   }
@@ -243,9 +270,9 @@ test('the live check passes a good copy and names what is wrong with a bad one',
   let broken = false;
   const s = http.createServer((q, r) => {
     const file = fileFor(q.url);
-    const ok = fs.existsSync(file) && !(broken && q.url === '/privacy/');
+    const ok = Boolean(file && fs.existsSync(file)) && !(broken && q.url === '/privacy/');
     r.statusCode = ok ? 200 : 404;
-    let body = fs.readFileSync(ok ? file : fileFor('/404.html'));
+    let body = fs.readFileSync(ok ? file : path.join(outRoot, '404.html'));
     if (broken && q.url === '/editor/') body = Buffer.from(body.toString().replace('Content-Security-Policy', 'x'));
     r.end(body);
   });
