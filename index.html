@@ -3129,7 +3129,11 @@
         const esc = (s) =>
           String(s)
             .replace(NOT_XML, '')
-            .replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/"/g, '&quot;')
+            .replace(/'/g, '&#39;');
         const safeImgSrc = (s) => {
           if (typeof s !== 'string') return '';
           if (/^data:image\/(?:png|jpeg|jpg|webp|gif|avif|svg\+xml)(?:;charset=utf-8)?(?:;base64)?,/i.test(s)) return s;
@@ -12309,10 +12313,11 @@
           if (safeUrl.origin !== location.origin || !safeUrl.pathname.startsWith('/api/')) {
             throw new Error('Invalid API path');
           }
-          const rest = safeUrl.pathname.slice('/api/'.length);
-          if (rest.includes('..') || rest.includes('\\') || rest.includes('//')) {
-            throw new Error('Invalid API path');
-          }
+          const rest = safeUrl.pathname
+            .slice('/api/'.length)
+            .split('/')
+            .map((seg) => encodeURIComponent(decodeURIComponent(seg)))
+            .join('/');
           const r = await fetch('/api/' + rest + safeUrl.search, {
             ...opts,
             headers: {
@@ -12981,7 +12986,7 @@
               (window.draftboardErrors || []).forEach(sendError);
               setLiveUI();
               const d = new URLSearchParams(location.search).get('d');
-              if (d && ID_RE.test(d)) openShared(d);
+              if (d && ID_RE.test(d)) openShared(encodeURIComponent(d));
               return;
             } catch (_) {
               return setLiveUI();
