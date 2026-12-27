@@ -20573,16 +20573,23 @@ addEventListener('resize', fit); fit();
               continue;
             }
             if (/^\s*\|.*\|\s*$/.test(l)) {
+              const splitRow = (line) => {
+                const s = line.trim().slice(1, -1),
+                  cells = [];
+                let cur = '';
+                for (let j = 0; j < s.length; j++) {
+                  if (s[j] === '\\' && j + 1 < s.length && (s[j + 1] === '|' || s[j + 1] === '\\')) cur += s[++j];
+                  else if (s[j] === '|') {
+                    cells.push(inline(cur.trim()));
+                    cur = '';
+                  } else cur += s[j];
+                }
+                cells.push(inline(cur.trim()));
+                return cells;
+              };
               const rows = [];
               for (; i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i]); i++)
-                if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i]))
-                  rows.push(
-                    lines[i]
-                      .trim()
-                      .slice(1, -1)
-                      .split('|')
-                      .map((c) => inline(c.trim())),
-                  );
+                if (!/^\s*\|[\s:|-]+\|\s*$/.test(lines[i])) rows.push(splitRow(lines[i]));
               i--;
               out.push({ k: 'table', cells: rows });
               continue;
