@@ -5335,8 +5335,8 @@
           const ce = cropping && byId(cropping),
             ca = ce && doc.assets[ce.asset];
           if (ce && ca) {
-            const { dw, dh } = imgFit(ce, ca),
-              gi = ghost.firstChild;
+            const { dw, dh } = imgFit(ce, ca);
+            let gi = ghost.firstChild;
             Object.assign(ghost.style, {
               display: 'block',
               left: ce.x * z + 'px',
@@ -5345,9 +5345,13 @@
               height: ce.h * z + 'px',
               transform: `rotate(${ce.rot || 0}deg) scale(${ce.fx ? -1 : 1},${ce.fy ? -1 : 1})`,
             });
-            if (gi instanceof HTMLImageElement && gi._src !== ca.src) {
-              gi.src = safeImgSrc(ca.src);
-              gi._src = ca.src;
+            if (!gi || gi._src !== ca.src) {
+              const next = new Image();
+              next.alt = '';
+              next.src = safeImgSrc(ca.src);
+              next._src = ca.src;
+              ghost.replaceChildren(next);
+              gi = next;
             }
             Object.assign(gi.style, {
               left: -(dw - ce.w) * ce.px * z + 'px',
@@ -12305,7 +12309,11 @@
           if (safeUrl.origin !== location.origin || !safeUrl.pathname.startsWith('/api/')) {
             throw new Error('Invalid API path');
           }
-          const r = await fetch(safeUrl.pathname + safeUrl.search, {
+          const rest = safeUrl.pathname.slice('/api/'.length);
+          if (rest.includes('..') || rest.includes('\\') || rest.includes('//')) {
+            throw new Error('Invalid API path');
+          }
+          const r = await fetch('/api/' + rest + safeUrl.search, {
             ...opts,
             headers: {
               ...(opts.body && !(opts.body instanceof Blob) ? { 'content-type': 'application/json' } : {}),
@@ -13144,6 +13152,7 @@
           if (!p || !Array.isArray(p.els) || !p.els.length) return;
           if (els().length + p.els.length > MAX_ELS) return toast(`A page can hold ${MAX_ELS.toLocaleString()} items at most`);
           const fmap = new Map();
+          const newAssets = [];
           Object.entries(p.assets && typeof p.assets === 'object' ? p.assets : {}).forEach(([k, v]) => {
             const a = ID_RE.test(k) && isSafeProp(k) && !Object.hasOwn(doc.assets, k) && sAsset(v);
             if (!a) return;
@@ -13155,8 +13164,9 @@
               }
               if (customFonts().length >= 20) return;
             }
-            Object.defineProperty(doc.assets, k, { value: a, enumerable: true, writable: true, configurable: true });
+            newAssets.push([k, a]);
           });
+          if (newAssets.length) Object.assign(doc.assets, Object.fromEntries(newAssets));
           const fixFont = (e) => {
             if (typeof e.font === 'string' && e.font.startsWith('custom:')) {
               const fid = e.font.slice(7);
@@ -13192,23 +13202,27 @@
         }
         function pasteStyle() {
           if (!styleClip) return;
+          const newFonts = [];
           Object.entries(styleClip.fonts || {}).forEach(([k, a]) => {
             if (!isSafeProp(k) || Object.hasOwn(doc.assets, k)) return;
             if (isFontAsset(a) && (customFonts().some(([, b]) => b.src === a.src) || customFonts().length >= 20)) return;
-            Object.defineProperty(doc.assets, k, { value: a, enumerable: true, writable: true, configurable: true });
+            newFonts.push([k, a]);
           });
+          if (newFonts.length) Object.assign(doc.assets, Object.fromEntries(newFonts));
           if (styleClip.fonts) renderAssets();
           selEls()
             .filter((e) => !e.lock)
             .forEach((e) => {
+              const patch = [];
               Object.entries(styleClip.props).forEach(([k, v]) => {
                 const ok =
                   isSafeProp(k) &&
                   (STYLE_KEYS.common.includes(k) ||
                     STYLE_KEYS[e.type].includes(k) ||
                     (k === 'stroke' && (e.type === 'line' || e.type === 'path')));
-                if (ok) Object.defineProperty(e, k, { value: clone(v), enumerable: true, writable: true, configurable: true });
+                if (ok) patch.push([k, clone(v)]);
               });
+              if (patch.length) Object.assign(e, Object.fromEntries(patch));
               if (
                 styleClip.type !== e.type &&
                 SHAPEY[e.type] &&
@@ -13489,7 +13503,7 @@
             const btn = document.createElement('button');
             btn.dataset.pal = id;
             btn.title = 'Make a palette from this image';
-            const img = document.createElement('img');
+            const img = new Image();
             img.alt = 'Uploaded image';
             img.src = safeImgSrc(doc.assets[id].src);
             btn.appendChild(img);
@@ -13843,15 +13857,17 @@
                 else e.ts = null;
               }
               if (e.tk) {
-                const nextTk = [];
+                const nextTk = [],
+                  patch = [];
                 for (const [k, i] of Object.entries(e.tk)) {
                   if (!isSafeProp(k)) continue;
                   const c = doc.ds.colors[i];
                   if (c) {
-                    Object.defineProperty(e, k, { value: c.c, enumerable: true, writable: true, configurable: true });
+                    patch.push([k, c.c]);
                     nextTk.push([k, i]);
                   }
                 }
+                if (patch.length) Object.assign(e, Object.fromEntries(patch));
                 e.tk = nextTk.length ? Object.fromEntries(nextTk) : null;
               }
             });
@@ -15447,7 +15463,7 @@ addEventListener('resize', fit); fit();
             list = (await store.vall(doc.id)).sort((a, b) => b.at - a.at);
           } catch (_) {}
           const body = `<div class="row" style="margin-bottom:12px"><input type="text" name="vn" placeholder="Name this version, e.g. Sent to client" style="flex:2"><button type="button" data-v="save" class="primary" style="flex:1">Save version</button></div>
-    ${list.length ? `<div class="dgrid">${list.map((r) => `<div class="dcard"><img alt="" src="${r.thumb || ''}"><div><b>${esc(r.name)}</b><small>${new Date(r.at).toLocaleString()}${r.auto ? ' · automatic' : ''}</small><div class="row"><button type="button" data-v="restore:${r.id}">Restore</button><button type="button" data-v="vdel:${r.id}">Delete</button></div></div></div>`).join('')}</div>` : '<p style="color:var(--muted)">No versions yet. Draftboard also saves one automatically every 15 minutes while you edit.</p>'}`;
+    ${list.length ? `<div class="dgrid">${list.map((r) => `<div class="dcard"><img alt="" src="${esc(safeImgSrc(r.thumb))}"><div><b>${esc(r.name)}</b><small>${new Date(r.at).toLocaleString()}${r.auto ? ' · automatic' : ''}</small><div class="row"><button type="button" data-v="restore:${esc(r.id)}">Restore</button><button type="button" data-v="vdel:${esc(r.id)}">Delete</button></div></div></div>`).join('')}</div>` : '<p style="color:var(--muted)">No versions yet. Draftboard also saves one automatically every 15 minutes while you edit.</p>'}`;
           const { v, f } = await modal('Version history', body, [{ label: 'Close', v: 'x' }]);
           if (!v || v === 'x') return;
           if (v === 'save') {
@@ -17137,7 +17153,7 @@ addEventListener('resize', fit); fit();
             const btn = document.createElement('button');
             btn.dataset.asset = id;
             btn.title = 'Add to page';
-            const img = document.createElement('img');
+            const img = new Image();
             img.alt = 'Uploaded image';
             img.src = safeImgSrc(doc.assets[id].src);
             btn.appendChild(img);
@@ -18790,8 +18806,8 @@ addEventListener('resize', fit); fit();
             .map(
               (
                 r,
-              ) => `<div class="dcard ${r.id === doc.id ? 'cur' : ''}"><img alt="" src="${r.thumb || ''}"><div><b>${esc(r.name)}</b><small>${new Date(r.updated).toLocaleString()}</small>
-      <div class="row">${r.id === doc.id ? '<small>Open now</small>' : `<button type="button" data-v="open:${r.id}">Open</button><button type="button" data-v="del:${r.id}">Delete</button>`}</div></div></div>`,
+              ) => `<div class="dcard ${r.id === doc.id ? 'cur' : ''}"><img alt="" src="${esc(safeImgSrc(r.thumb))}"><div><b>${esc(r.name)}</b><small>${new Date(r.updated).toLocaleString()}</small>
+      <div class="row">${r.id === doc.id ? '<small>Open now</small>' : `<button type="button" data-v="open:${esc(r.id)}">Open</button><button type="button" data-v="del:${esc(r.id)}">Delete</button>`}</div></div></div>`,
             )
             .join('')}</div>`;
           const { v } = await modal('My designs', body, [{ label: 'Close', v: 'x' }]);
@@ -22042,8 +22058,8 @@ addEventListener('resize', fit); fit();
             start = list.some((x) => x[0] === first) ? first : list[0][0];
           const { v, f } = await modal(
             'Replace a colour everywhere',
-            `<p style="margin:0 0 6px">Colour to replace</p><div class="cpick" role="radiogroup" aria-label="Colour to replace">${list.map(([c, k]) => `<label style="background:${c}" title="${c}, used ${k} time${k === 1 ? '' : 's'}"><input type="radio" name="from" value="${c}" aria-label="${c}, used ${k} times" ${c === start ? 'checked' : ''}></label>`).join('')}</div>
-    <label class="cw" style="gap:10px;margin-top:12px"><input type="color" name="to" value="${start}" style="width:44px;height:34px;border:0;padding:0;background:none"> New colour</label><p class="note" style="margin:10px 0 0">Changes it on every page: fills, text, borders, gradients, shadows and backgrounds. Pictures aren't changed.</p>`,
+            `<p style="margin:0 0 6px">Colour to replace</p><div class="cpick" role="radiogroup" aria-label="Colour to replace">${list.map(([c, k]) => `<label style="background:${esc(c)}" title="${esc(c)}, used ${k} time${k === 1 ? '' : 's'}"><input type="radio" name="from" value="${esc(c)}" aria-label="${esc(c)}, used ${k} times" ${c === start ? 'checked' : ''}></label>`).join('')}</div>
+    <label class="cw" style="gap:10px;margin-top:12px"><input type="color" name="to" value="${esc(start)}" style="width:44px;height:34px;border:0;padding:0;background:none"> New colour</label><p class="note" style="margin:10px 0 0">Changes it on every page: fills, text, borders, gradients, shadows and backgrounds. Pictures aren't changed.</p>`,
             [
               { label: 'Cancel', v: 'x' },
               { label: 'Replace', v: 'ok', primary: true },

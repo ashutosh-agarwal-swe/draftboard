@@ -41,8 +41,11 @@ export function hostEditor(source, tags, { fonts = false } = {}) {
   if (cut < 0) throw new Error('index.html has no <script>');
   // Only <head>: the same words also appear inside the editor's code, for HTML exports.
   let head = source.slice(0, cut).replace(/[ \t]*<link\s[^>]*https:\/\/fonts\.(googleapis|gstatic)\.com[^>]*>\n?/g, '');
-  if (head.includes('fonts.googleapis.com') || head.includes('fonts.gstatic.com'))
-    throw new Error('a Google Fonts reference is left in <head>');
+  for (const [raw] of head.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+    const { hostname } = new URL(raw);
+    if (hostname === 'fonts.googleapis.com' || hostname === 'fonts.gstatic.com')
+      throw new Error('a Google Fonts reference is left in <head>');
+  }
   const rest = source.slice(cut);
   const scripts = [];
   for (let pos = 0; ;) {
