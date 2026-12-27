@@ -3145,7 +3145,7 @@
           return '';
         };
         const isSafeProp = (k) => typeof k === 'string' && k !== '__proto__' && k !== 'constructor' && k !== 'prototype';
-        const clone = (o) => JSON.parse(JSON.stringify(o));
+        const clone = (o) => structuredClone(o);
         const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
         const hexA = (h, a) => {
           const n = parseInt((isHex(h) ? h : '#000000').slice(1), 16);
@@ -13742,7 +13742,7 @@
           const { v, f } = await modal(
             'Custom export',
             `<div class="geo"><label class="f"><span>Format</span><select name="fmt"><option value="png">PNG</option><option value="jpg">JPG</option><option value="webp">WebP</option></select></label>
-    <label class="f"><span>Width in pixels</span><input type="number" name="w" min="16" max="8000" value="${doc.w}"></label></div>
+    <label class="f"><span>Width in pixels</span><input type="number" name="w" min="16" max="8000" value="${Number(doc.w) || 1080}"></label></div>
     <label class="f" style="margin-top:10px"><span>Quality for JPG and WebP (%)</span><input type="number" name="q" min="10" max="100" value="88"></label>
     <div style="display:grid;gap:6px;margin-top:12px"><label><input type="radio" name="pages" value="cur" checked> This page</label><label><input type="radio" name="pages" value="all"> All pages, as a zip</label>
     <label><input type="checkbox" name="tr"> Transparent background (PNG and WebP)</label></div>`,
@@ -18355,9 +18355,12 @@ addEventListener('resize', fit); fit();
           );
         }
         function presetPicker(w, h) {
-          return `<div class="presets">${PRESETS.map((p, i) => `<label><input type="radio" name="p" value="${i}" ${p.w === w && p.h === h ? 'checked' : ''}><i style="${p.w >= p.h ? 'width:24px' : 'height:24px'};aspect-ratio:${p.w}/${p.h}"></i><span>${p.n.replace(/, \d+ dpi$/, '')}<small>${p.w} × ${p.h}${p.dpi ? `, ${p.dpi} dpi` : ''}</small></span></label>`).join('')}</div>
-    <div class="geo"><label class="f"><span>Width (px)</span><input type="number" name="w" min="16" max="8000" value="${w}"></label><label class="f"><span>Height (px)</span><input type="number" name="h" min="16" max="8000" value="${h}"></label></div>
-    <input type="hidden" name="dpi" value="${doc ? doc.dpi : 96}">`;
+          const nw = Number(w) || 1080,
+            nh = Number(h) || 1080,
+            ndpi = Number(doc ? doc.dpi : 96) || 96;
+          return `<div class="presets">${PRESETS.map((p, i) => `<label><input type="radio" name="p" value="${i}" ${p.w === nw && p.h === nh ? 'checked' : ''}><i style="${p.w >= p.h ? 'width:24px' : 'height:24px'};aspect-ratio:${p.w}/${p.h}"></i><span>${p.n.replace(/, \d+ dpi$/, '')}<small>${p.w} × ${p.h}${p.dpi ? `, ${p.dpi} dpi` : ''}</small></span></label>`).join('')}</div>
+    <div class="geo"><label class="f"><span>Width (px)</span><input type="number" name="w" min="16" max="8000" value="${nw}"></label><label class="f"><span>Height (px)</span><input type="number" name="h" min="16" max="8000" value="${nh}"></label></div>
+    <input type="hidden" name="dpi" value="${ndpi}">`;
         }
         $('#modal').addEventListener('change', (e) => {
           if (e.target.name !== 'p') return;
