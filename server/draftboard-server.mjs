@@ -407,12 +407,13 @@ const JSON_LOG = env.DRAFTBOARD_LOG === 'json',
   ACCESS_LOG = env.DRAFTBOARD_ACCESS_LOG === '1';
 const write = (level, msg, extra) => {
   const at = new Date().toISOString();
-  const safeMsg = String(msg).replace(/[\r\n]+/g, ' ');
-  (level === 'error' ? console.error : console.log)(
+  const safeMsg = String(msg).replace(/\n|\r/g, ' ');
+  const line = (
     JSON_LOG
       ? JSON.stringify({ at, level, msg: safeMsg, ...extra })
-      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), safeMsg, ...(extra ? [JSON.stringify(extra)] : [])].join(' '),
-  );
+      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), safeMsg, ...(extra ? [JSON.stringify(extra)] : [])].join(' ')
+  ).replace(/\n|\r/g, ' ');
+  (level === 'error' ? console.error : console.log)(line);
 };
 const log = (...a) => write('info', a.map(String).join(' '));
 const WEBHOOK = env.DRAFTBOARD_ALERT_WEBHOOK || '';
