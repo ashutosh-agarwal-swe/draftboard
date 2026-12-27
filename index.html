@@ -13157,17 +13157,20 @@
           if (!p || !Array.isArray(p.els) || !p.els.length) return;
           if (els().length + p.els.length > MAX_ELS) return toast(`A page can hold ${MAX_ELS.toLocaleString()} items at most`);
           const fmap = new Map();
-          const newAssets = [];
+          const newAssets = [],
+            queuedFonts = [];
           Object.entries(p.assets && typeof p.assets === 'object' ? p.assets : {}).forEach(([k, v]) => {
             const a = ID_RE.test(k) && isSafeProp(k) && !Object.hasOwn(doc.assets, k) && sAsset(v);
             if (!a) return;
             if (isFontAsset(a)) {
-              const same = customFonts().find(([, b]) => b.src === a.src);
+              const allFonts = [...customFonts(), ...queuedFonts];
+              const same = allFonts.find(([, b]) => b.src === a.src);
               if (same) {
                 fmap.set(k, same[0]);
                 return;
               }
-              if (customFonts().length >= 20) return;
+              if (allFonts.length >= 20) return;
+              queuedFonts.push([k, a]);
             }
             newAssets.push([k, a]);
           });
