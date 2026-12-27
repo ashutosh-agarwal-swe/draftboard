@@ -10,7 +10,10 @@ let s, browser, ana, ben, link;
 const problems = [];
 const person = async (who) => {
   const ctx = await browser.newContext({ viewport: { width: 1300, height: 800 }, acceptDownloads: true });
-  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
+  await ctx.route(
+    (u) => u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com',
+    (r) => r.abort(),
+  );
   const p = await ctx.newPage();
   p.on('pageerror', (e) => problems.push(`${who}: ${e.message}`));
   p.on('console', (m) => {

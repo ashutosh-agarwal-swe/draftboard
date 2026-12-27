@@ -39,8 +39,14 @@ export function localise(css, subsets = SUBSETS) {
   return { css: `${faces.join('\n')}\n`, files };
 }
 
+const ALLOWED_HOSTS = new Set(['fonts.googleapis.com', 'fonts.gstatic.com', 'raw.githubusercontent.com']);
+
 async function get(url, { text = false, agent = AGENTS[0] } = {}) {
-  const r = await fetch(url, { headers: { 'user-agent': agent }, signal: AbortSignal.timeout(30000) });
+  const parsed = new URL(url);
+  if (parsed.protocol !== 'https:' || !ALLOWED_HOSTS.has(parsed.hostname)) {
+    throw new Error(`Refusing to fetch disallowed URL: ${parsed.origin}`);
+  }
+  const r = await fetch(parsed, { headers: { 'user-agent': agent }, signal: AbortSignal.timeout(30000) });
   if (!r.ok) throw new Error(`${url}: ${r.status}`);
   return text ? r.text() : Buffer.from(await r.arrayBuffer());
 }

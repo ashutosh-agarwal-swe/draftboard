@@ -97,7 +97,18 @@ describe('devices', () => {
 
 describe('connections', () => {
   test('Google Fonts never answering does not hold up the editor', async () => {
-    const p = await S.page({}, { fonts: 'hang', goto: false, setup: (ctx) => ctx.route(/fonts\.(googleapis|gstatic)\.com/, () => {}) }),
+    const p = await S.page(
+        {},
+        {
+          fonts: 'hang',
+          goto: false,
+          setup: (ctx) =>
+            ctx.route(
+              (u) => u.hostname === 'fonts.googleapis.com' || u.hostname === 'fonts.gstatic.com',
+              () => {},
+            ),
+        },
+      ),
       t = Date.now();
     await p.goto(S.url, { waitUntil: 'commit' });
     await p.ready();
@@ -117,10 +128,13 @@ describe('connections', () => {
         fonts: 'late',
         goto: false,
         setup: (ctx) =>
-          ctx.route(/fonts\.googleapis\.com\/css2/, async (r) => {
-            await wait;
-            await r.fulfill({ contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: css });
-          }),
+          ctx.route(
+            (u) => u.hostname === 'fonts.googleapis.com' && u.pathname.startsWith('/css2'),
+            async (r) => {
+              await wait;
+              await r.fulfill({ contentType: 'text/css', headers: { 'access-control-allow-origin': '*' }, body: css });
+            },
+          ),
       },
     );
     await p.goto(S.url, { waitUntil: 'commit' });
