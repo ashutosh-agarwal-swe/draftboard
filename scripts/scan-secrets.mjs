@@ -19,9 +19,9 @@ export const RULES = [
     'Discord webhook',
     {
       test: (s) => {
-        for (const [raw] of s.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
+        for (const [raw] of s.matchAll(/(?:https?:\/\/)?[a-z0-9.-]+\/api\/webhooks\/\d{15,}\/[\w-]{50,}/gi)) {
           try {
-            const u = new URL(raw);
+            const u = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
             if (
               (u.hostname === 'discord.com' ||
                 u.hostname === 'discordapp.com' ||
