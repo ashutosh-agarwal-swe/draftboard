@@ -25,14 +25,11 @@ before(async () => {
     '.ico': 'image/x-icon',
     '.webmanifest': 'application/manifest+json',
   };
-  const root = path.resolve(out);
   server = http.createServer((q, r) => {
-    const reqPath = new URL(q.url, 'http://localhost').pathname;
-    const candidate = path.resolve(root, '.' + (reqPath.endsWith('/') ? `${reqPath}index.html` : reqPath));
-    let f = candidate.startsWith(root + path.sep) && fs.existsSync(candidate) ? candidate : null;
-    if (!f) {
+    let f = path.join(out, q.url.endsWith('/') ? `${q.url}index.html` : q.url);
+    if (!fs.existsSync(f)) {
       r.statusCode = 404;
-      f = path.join(root, '404.html');
+      f = path.join(out, '404.html');
     }
     r.setHeader('content-type', types[path.extname(f)] || 'text/plain');
     r.end(fs.readFileSync(f));
