@@ -767,8 +767,48 @@ test('29. long names and emails shrink on a business card instead of breaking in
   );
   assert.equal(b[0], false);
   assert.ok(
-    b[2].slice(0, -2).every((l) => /[@.]$|\.ca$/.test(l)),
+    b[2].slice(0, -2).every((l) => /[@.]$/.test(l)),
     `breaks only after an @ or a dot: ${JSON.stringify(b)}`,
+  );
+});
+// Every browser measures type a little differently, and a word that only just misses its line shows up in some and not in others.
+// So the widths are stretched and squeezed here, which finds in one browser what would otherwise fail in another.
+test('29. names and addresses stay whole however wide the browser draws its type', async () => {
+  const r = await ev(`(() => {
+    const real = CanvasRenderingContext2D.prototype.measureText,
+      bad = [],
+      check = (e, f, where) => {
+        const l = textLayout(mctx, e).lines.map((x) => x.t);
+        l.forEach((t, i) => {
+          const before = l[i - 1];
+          if (i && !/[@./_]$/.test(before) && !e.text.includes(before + ' ') && !e.text.includes(before + '\\n')) bad.push([f, where, 'cut', l]);
+        });
+        if (/@[^\\s]*-\\n/.test(e.text)) bad.push([f, where, 'broken after a hyphen', l]);
+      };
+    loadDoc(newDoc(1050, 600, 300));
+    try {
+      for (let i = 0; i <= 140; i++) {
+        const f = 0.85 + i * 0.0025;
+        CanvasRenderingContext2D.prototype.measureText = function (t) { return { width: real.call(this, t).width * f }; };
+        for (const style of ['classic', 'centered', 'split', 'band', 'dark', 'vertical']) {
+          const v = style === 'vertical', W = v ? 600 : 1050, H = v ? 1050 : 600;
+          const P = buildCardFit(${J(LONG)}, style, W, H, null, i % 2 === 0, false);
+          P[0].els.filter((e) => e.type === 'text' && e.name !== 'Initials').forEach((e) => check(e, f, style));
+          if (f > 0.95 && f < 1.05 && cardProblems(P, W, H).length) bad.push([f, style, cardProblems(P, W, H)]);
+        }
+        const e = mk('text', { text: '${LONG.email}', w: 300, size: 16 });
+        check(fitWords(e, 16), f, 'spreadsheet');
+      }
+    } finally {
+      CanvasRenderingContext2D.prototype.measureText = real;
+    }
+    return bad.slice(0, 5);
+  })()`);
+  assert.deepEqual(r, []);
+  assert.equal(
+    await ev(`breakLong('Smith-Jones-Featherstonehaugh', (t) => t.length < 14)`),
+    'Smith-Jones-\nFeatherstonehaugh',
+    'a hyphen in a name is a fine place to break',
   );
 });
 test('30. the Dark card shows the address', async () => {

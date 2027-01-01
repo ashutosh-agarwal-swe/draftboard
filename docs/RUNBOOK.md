@@ -93,7 +93,7 @@ systemctl restart draftboard
 node scripts/check-live.mjs https://draftboard.example.com/ --server
 ```
 
-To go back, check out the earlier version and restart. Versions 1.1.0 to 1.4.0 only add to the database, so the versions before them can still read it. Version 1.1.0 can't sign anyone in with a hashed or dated token, or open an encrypted backup. Open editors reconnect by themselves, and send any changes they were holding.
+To go back, check out the earlier version and restart. Versions 1.1.0 to 1.4.1 only add to the database, so the versions before them can still read it. Version 1.1.0 can't sign anyone in with a hashed or dated token, or open an encrypted backup. Open editors reconnect by themselves, and send any changes they were holding.
 
 ### Watch over it
 

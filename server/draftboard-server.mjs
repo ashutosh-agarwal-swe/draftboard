@@ -32,7 +32,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(env.DRAFTBOARD_APP || path.join(HERE, '..', 'index.html'));
 const DATA = path.resolve(env.DRAFTBOARD_DATA || path.join(HERE, '..', 'data', 'draftboard.db'));
 const HOST = env.HOST || '127.0.0.1';
-const VERSION = '1.4.0';
+const VERSION = '1.4.1';
 
 // The first version in each supported line with the security fixes of 9 December 2026.
 const oldNode = (v) => {
