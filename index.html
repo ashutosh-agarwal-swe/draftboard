@@ -3118,7 +3118,7 @@
    ============================================================ */
 
         // ---------- helpers ----------
-        const APP_VERSION = '1.4.0';
+        const APP_VERSION = '1.4.1';
         const $ = (s) => document.querySelector(s);
         const $$ = (s) => [...document.querySelectorAll(s)];
         const uid = () => Math.random().toString(36).slice(2, 10);
@@ -3682,7 +3682,7 @@
                 out.push(line);
                 line = '';
               }
-              if (ctx.measureText(word).width <= maxW) {
+              if (ctx.measureText(word).width <= maxW + 0.01) {
                 line = word;
                 continue;
               }
@@ -7671,34 +7671,45 @@
               .join('')
               .slice(0, 2) || 'A'
           ).toUpperCase();
+        // The room a line of text has: the same sum as in textLayout.
+        const lineRoom = (el) => {
+          const room = Math.max(1, el.w - 2 * (el.hl ? el.hlp || 0 : 0));
+          return el.list && el.list !== 'none' ? Math.max(1, room - el.size * 1.2) : room;
+        };
         // Is there a word too long for a line of its own? It would be cut in two.
+        // The allowance must be the one wrapLines uses. Any wider, and a word that only just misses is passed here and cut there.
         function splitsWord(el) {
+          if (el.curve) return false;
           setTextCtx(mctx, el);
-          const pad = el.hl ? el.hlp || 0 : 0,
-            room = el.w - 2 * pad - (el.list && el.list !== 'none' ? el.size * 1.2 : 0);
-          return (el.up ? el.text.toUpperCase() : el.text).split(/[\s]+/).some((w) => mctx.measureText(w).width > room + 0.5);
+          const room = lineRoom(el) + 0.01;
+          return (el.up ? el.text.toUpperCase() : el.text).split(/\s+/).some((w) => mctx.measureText(w).width > room);
         }
-        // Shrinks a text box until no word is cut in two. If the smallest readable size is still too big, an address breaks after its @ or a dot.
+        // Cuts a long address into lines, after an @, a dot, a slash or an underscore. A break after one of its hyphens would leave
+        // the reader unsure whether the hyphen belongs to it, so that is done only when a piece still doesn't fit. In a name it is normal.
+        function breakLong(w, fits) {
+          const pieces = (/[@./_]/.test(w) ? w.match(/[^@./_]+[@./_]*|[@./_]+/g) : [w]).flatMap((x) =>
+            fits(x) ? [x] : x.match(/[^-]+-*|-+/g),
+          );
+          const lines = [''];
+          for (const x of pieces) {
+            const last = lines.length - 1;
+            if (lines[last] && !fits(lines[last] + x)) lines.push(x);
+            else lines[last] += x;
+          }
+          return lines.join('\n');
+        }
+        // Shrinks a text box until no word is cut in two. If the smallest readable size is still too big, long addresses go on two lines.
         function fitWords(el, min) {
           const s0 = el.size;
           while (el.size > min && splitsWord(el)) el.size = Math.max(min, r1(el.size * 0.96));
-          if (splitsWord(el))
+          if (splitsWord(el)) {
+            const room = lineRoom(el) + 0.01,
+              fits = (t) => mctx.measureText(el.up ? t.toUpperCase() : t).width <= room;
             el.text = el.text
-              .split(/([^\S\n]+|\n)/)
-              .map((w) => {
-                if (!/[@./_-]/.test(w)) return w;
-                let line = '',
-                  out = '';
-                for (const bit of w.match(/[^@./_-]+[@./_-]*|[@./_-]+/g)) {
-                  if (line && mctx.measureText(line + bit).width > el.w) {
-                    out += line + '\n';
-                    line = '';
-                  }
-                  line += bit;
-                }
-                return out + line;
-              })
+              .split(/(\s+)/)
+              .map((w) => (!w.trim() || fits(w) ? w : breakLong(w, fits)))
               .join('');
+          }
           if (el.size !== s0) el.ls = r1(((el.ls || 0) * el.size) / s0);
           el.h = measureH(el);
           return el;
@@ -20705,7 +20716,7 @@ addEventListener('resize', fit); fit();
                     const s0 = e.size;
                     while (e.size > s0 * 0.4 && (measureH(e) > h0 * 1.02 || splitsWord(e)))
                       e.size = Math.max(1, Math.round(e.size * 0.94 * 10) / 10);
-                    if (!runsOf(e)) fitWords(e, e.size); // still too long: break an address after its @ or a dot
+                    if (!runsOf(e)) fitWords(e, e.size); // still too long: put an address on two lines
                     e.ts = null;
                     e.h = measureH(e);
                   }
