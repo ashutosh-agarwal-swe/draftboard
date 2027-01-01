@@ -32,7 +32,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const APP = path.resolve(env.DRAFTBOARD_APP || path.join(HERE, '..', 'index.html'));
 const DATA = path.resolve(env.DRAFTBOARD_DATA || path.join(HERE, '..', 'data', 'draftboard.db'));
 const HOST = env.HOST || '127.0.0.1';
-const VERSION = '1.3.0';
+const VERSION = '1.4.0';
 
 // The first version in each supported line with the security fixes of 9 December 2026.
 const oldNode = (v) => {
@@ -141,12 +141,11 @@ function isSealed(file) {
   }
 }
 // Reads a file in pieces, so a big one never has to fit in memory.
-function* pieces(file, from = 0, to) {
+function* pieces(file, from = 0, to = fs.statSync(file).size) {
   const fd = fs.openSync(file, 'r');
   try {
-    const end = to ?? fs.fstatSync(fd).size;
-    for (let at = from; at < end;) {
-      const b = Buffer.allocUnsafe(Math.min(1048576, end - at)),
+    for (let at = from; at < to;) {
+      const b = Buffer.allocUnsafe(Math.min(1048576, to - at)),
         n = fs.readSync(fd, b, 0, b.length, at);
       if (!n) throw new Error(`${file} ended early`);
       at += n;
@@ -407,13 +406,11 @@ const JSON_LOG = env.DRAFTBOARD_LOG === 'json',
   ACCESS_LOG = env.DRAFTBOARD_ACCESS_LOG === '1';
 const write = (level, msg, extra) => {
   const at = new Date().toISOString();
-  const safeMsg = String(msg).replace(/\n|\r/g, ' ');
-  const line = (
+  (level === 'error' ? console.error : console.log)(
     JSON_LOG
-      ? JSON.stringify({ at, level, msg: safeMsg, ...extra })
-      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), safeMsg, ...(extra ? [JSON.stringify(extra)] : [])].join(' ')
-  ).replace(/\n|\r/g, ' ');
-  (level === 'error' ? console.error : console.log)(line);
+      ? JSON.stringify({ at, level, msg, ...extra })
+      : [at, ...(level === 'info' ? [] : [level.toUpperCase()]), msg, ...(extra ? [JSON.stringify(extra)] : [])].join(' '),
+  );
 };
 const log = (...a) => write('info', a.map(String).join(' '));
 const WEBHOOK = env.DRAFTBOARD_ALERT_WEBHOOK || '';
@@ -488,35 +485,8 @@ const routeOf = (m, p) =>
     : p === '/' || p === '/index.html'
       ? 'GET /'
       : 'other';
-const KNOWN_ROUTES = new Map([['GET /', 'GET /']]);
-for (const m of ['GET', 'PUT', 'POST', 'DELETE']) {
-  for (const p of [
-    'health',
-    'stats',
-    'telemetry',
-    'people',
-    'me',
-    'me/export',
-    'brand',
-    'assets',
-    'assets/:id',
-    'templates',
-    'templates/:id',
-    'designs',
-    'designs/:id',
-    'designs/:id/versions',
-    'designs/:id/versions/:id',
-    'designs/:id/access',
-    'designs/:id/restore',
-    'designs/:id/thumb',
-    'designs/:id/write',
-    'designs/:id/presence',
-    'designs/:id/events',
-  ]) {
-    const r = `${m} /api/${p}`;
-    KNOWN_ROUTES.set(r, r);
-  }
-}
+const KNOWN_ROUTE =
+  /^(GET|PUT|POST|DELETE) \/api\/(health|stats|telemetry|people|me|me\/export|brand|assets|assets\/:id|templates|templates\/:id|designs|designs\/:id(\/(versions|versions\/:id|access|restore|thumb|write|presence|events))?)$|^GET \/$/;
 
 // ---------- who may use it ----------
 // DRAFTBOARD_TOKENS="name:token,name:token"  each person gets their own token and is named in cursors.
@@ -1071,16 +1041,9 @@ function loadApp() {
           OWN_FONTS ? '$1<link rel="stylesheet" href="/fonts/fonts.css" media="print" id="webfonts">$1</head>' : '$1</head>',
         ) + html.slice(cut);
   }
-  const hashes = [];
-  for (let pos = 0; ;) {
-    const open = html.indexOf('<script>', pos);
-    if (open === -1) break;
-    const start = open + '<script>'.length;
-    const close = html.indexOf('</script>', start);
-    if (close === -1) break;
-    hashes.push(`'sha256-${crypto.createHash('sha256').update(html.slice(start, close)).digest('base64')}'`);
-    pos = close + '</script>'.length;
-  }
+  const hashes = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map(
+    (m) => `'sha256-${crypto.createHash('sha256').update(m[1]).digest('base64')}'`,
+  );
   csp = [
     "default-src 'none'",
     `script-src ${hashes.join(' ')}`,
@@ -2137,7 +2100,8 @@ const server = http.createServer((req, res) => {
   const t0 = performance.now(),
     id = crypto.randomBytes(6).toString('hex'),
     path0 = req.url.split('?')[0];
-  const route = KNOWN_ROUTES.get(routeOf(req.method, path0)) ?? 'other';
+  let route = routeOf(req.method, path0);
+  if (!KNOWN_ROUTE.test(route)) route = 'other';
   res.setHeader('x-request-id', id);
   res.on('close', () => {
     if (route.endsWith('/events')) return; // stays open for as long as the design does

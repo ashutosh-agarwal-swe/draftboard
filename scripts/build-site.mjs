@@ -20,15 +20,12 @@ const EDITOR_TITLE = 'Draftboard: free design editor in your browser';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const jsonLd = (data) => `<script type="application/ld+json">${JSON.stringify(data).replace(/</g, '\\u003c')}</script>`;
 const hash = (text) => `'sha256-${crypto.createHash('sha256').update(text).digest('base64')}'`;
-const plain = (html) => {
-  let prev;
-  let text = String(html);
-  do {
-    prev = text;
-    text = text.replace(/<[^>]+>/g, '');
-  } while (text !== prev);
-  return text.replace(/[<>]/g, '').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
-};
+const plain = (html) =>
+  html
+    .replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 const PAGE_CSS = fs.readFileSync(path.join(SITE, 'pages.css'), 'utf8');
 // the printed grid, as the About page draws it
@@ -41,22 +38,9 @@ export function hostEditor(source, tags, { fonts = false } = {}) {
   if (cut < 0) throw new Error('index.html has no <script>');
   // Only <head>: the same words also appear inside the editor's code, for HTML exports.
   let head = source.slice(0, cut).replace(/[ \t]*<link\s[^>]*https:\/\/fonts\.(googleapis|gstatic)\.com[^>]*>\n?/g, '');
-  for (const [raw] of head.matchAll(/https?:\/\/[^\s"'<>]+/gi)) {
-    const { hostname } = new URL(raw);
-    if (hostname === 'fonts.googleapis.com' || hostname === 'fonts.gstatic.com')
-      throw new Error('a Google Fonts reference is left in <head>');
-  }
+  if (/fonts\.(googleapis|gstatic)\.com/.test(head)) throw new Error('a Google Fonts reference is left in <head>');
   const rest = source.slice(cut);
-  const scripts = [];
-  for (let pos = 0; ;) {
-    const open = rest.indexOf('<script>', pos);
-    if (open === -1) break;
-    const start = open + '<script>'.length;
-    const close = rest.indexOf('</script>', start);
-    if (close === -1) break;
-    scripts.push(hash(rest.slice(start, close)));
-    pos = close + '</script>'.length;
-  }
+  const scripts = [...rest.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => hash(m[1]));
   const csp = [
     "default-src 'none'",
     `script-src ${scripts.join(' ')}`,

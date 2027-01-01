@@ -90,7 +90,7 @@ Open the address it prints and enter your token. Then open a design and choose F
   - Alt text.
 - **Screenshot frames:** put a selected image in a browser window or a phone, on a coloured background with a shadow, in one click.
 - Icons: 57 original line icons.
-- Charts: column, bar, line, pie and donut, with data typed or pasted as CSV.
+- Charts: column, bar, line, pie and donut, with data typed, or pasted as CSV or straight from a spreadsheet. Numbers can have separators and currency signs (`1,234`, `$1200`, `€50`), an empty cell is a gap, and the chart's panel says what it leaves out: up to 50 rows and 6 columns are drawn.
 - Tables with a cell editor.
 - Photo-grid layouts.
 - QR codes, from an encoder written from the QR code standard.
@@ -128,26 +128,27 @@ Open the address it prints and enter your token. Then open a design and choose F
   - images without alt text;
   - images too low-resolution for print;
   - fonts outside the design system;
-  - charts with no numbers;
+  - charts with no numbers, or with rows, columns or slices that don't fit;
+  - connectors whose shape isn't there any more;
   - QR codes that won't scan;
   - unused bulk-create placeholders.
 
 **Design system and brand kit** (Styles tab)
 - Brand colours, heading and body fonts, and five text styles. Items linked to them update everywhere when the design system changes.
-- Import tokens from JSON or CSS custom properties, and export them as JSON.
+- Import tokens from JSON or CSS custom properties (`#rrggbb`, `rgb()` and `hsl()` colours), and export them as JSON.
 - **Brand kit:** save a design system, plus logos, as the brand kit. Every new design starts with it, any design can apply it, and logos insert with one click. On the team server it is shared by everyone; when `DRAFTBOARD_ADMINS` is set, only admins can change it. Without the server it's kept in this browser.
 
 **Diagrams** (Diagrams tab)
 - **Flowchart shapes:** start/end, process, decision, input/output, document, database, note and circle, in a colour or outline look. With a shape selected, a new one is added below it (or to the right) and joined to it.
-- **Connectors** join two items and follow them when they move. Elbow, straight or curved, with arrow, dot or bar ends, dashes, and a label on the line. To draw one, select a shape and drag one of its four blue dots onto another shape. Let go in empty space instead to make the next step there. Drag a connector's end dot to reconnect it. Copying shapes copies the connectors between them.
+- **Connectors** join two items and follow them when they move. Elbow, straight or curved, with arrow, dot or bar ends, dashes, and a label on the line. To draw one, select a shape and drag one of its four blue dots onto another shape. Let go in empty space instead to make the next step there. Drag a connector's end dot to reconnect it. Deleting a shape deletes the connectors joined to it, and Undo brings them all back. Copying shapes copies the connectors between them.
 - **Tidy up** arranges joined shapes into neat rows, top to bottom or left to right, without overlaps. Undo puts them back.
 - **Create a diagram from text:**
   - flowcharts as arrows, `Start -> Check stock -> {In stock?}` and `{In stock?} -yes-> Ship`, with brackets choosing the shape;
-  - Mermaid flowcharts (`flowchart TD` / `graph LR`), the open text format many wikis and docs use;
-  - org charts from spreadsheet rows with Name, Title and Manager columns, or from an indented list;
+  - Mermaid flowcharts (`flowchart TD` / `graph LR`), the open text format many wikis and docs use, with subgraphs, all four directions and links from a shape to itself. Other Mermaid diagrams (sequence, state, class and so on) are turned down with a message;
+  - org charts from spreadsheet rows with Name, Title and Manager columns (add ID and Manager ID columns when two people share a name), or from an indented list;
   - mind maps from an indented list, branching to both sides.
 
-  Up to 200 shapes and 400 links at a time. Large diagrams are scaled to fit the page.
+  Up to 200 shapes and 400 links at a time; past that, a message says how many were left out. Large diagrams are scaled to fit the page.
 - **Starters:** flowchart, org chart, mind map, swimlanes, two- and three-circle Venn diagrams, a timeline, and a Mermaid example.
 - In exports, connectors are drawn in PNG, JPG, PDF, SVG and HTML, and become pictures in PowerPoint (the shapes and their words stay editable there).
 
@@ -156,7 +157,7 @@ Open the address it prints and enter your token. Then open a design and choose F
   - a size: US and Canada (3.5 × 2 in), Europe (85 × 55 mm), Japan (91 × 55 mm), Australia (90 × 55 mm) or square;
   - one of six layouts, including an upright one;
   - a logo from the brand kit, your initials in a circle, or no logo.
-- Makes a new 300 dpi design with a front and, optionally, a back. Colours and fonts come from the design system or brand kit. Text is kept inside a 1/8-inch safe area, and long names or addresses shrink until nothing overlaps.
+- Makes a new 300 dpi design with a front and, optionally, a back. Colours and fonts come from the design system or brand kit. Text is kept inside a 1/8-inch safe area, and long names, emails and addresses shrink until nothing overlaps and no word is cut in two.
 - Optional **contact QR code**: a vCard that a phone camera saves straight to its contacts.
 - **Cards for a whole team:** fills the card with `{{Name}}`, `{{Job title}}`, `{{Phone}}` and `{{Email}}` fields, ready for Bulk create.
 - The details you typed are remembered in this browser only, to save retyping. Nothing is uploaded.
@@ -174,9 +175,10 @@ Open the address it prints and enter your token. Then open a design and choose F
 - Numbered pins on the page, each with a thread of replies. Resolve and reopen them, and see every comment in one list.
 
 **Import documents**
-- **Word (.docx), PowerPoint (.pptx), Markdown, HTML and text** files become new pages. Headings use your design system's text styles, lists stay lists, and tables become tables.
-- PowerPoint slides keep their text boxes, coloured shapes, pictures and tables, in place and scaled to your page size.
-- **CSV** files become a table on the current page.
+- **Word (.docx), PowerPoint (.pptx), Markdown, HTML and text** files become new pages. Headings use your design system's text styles, lists stay lists, with their numbers, and tables become tables. A Word table of contents is left out.
+- PowerPoint slides keep their text boxes, shapes, connector lines, pictures, tables and speaker notes, in the same order, turned the same way and scaled to your page size. Hidden slides, charts, SmartArt and video are left out, and a message says so.
+- Files saved by older Windows programs keep their accents.
+- **CSV** files, separated by commas, semicolons or tabs, become a table on the current page.
 - Files are read in your browser and never uploaded. Use File › Import a document, the Uploads tab, or drop a file on the page.
 
 **Pen tool** (Draw tab, or Shift+P)
@@ -196,7 +198,7 @@ Open the address it prints and enter your token. Then open a design and choose F
 
 **Export**
 - PNG (1×, 2× or with a transparent background), JPG and WebP at any width, for one page or every page as a zip.
-- PDF: multi-page, or for print with bleed and crop marks. **Text in PDFs can be selected, copied and searched**, in any language: each page is a picture of the design with its words laid invisibly on top, in the right places. Only words that can be seen are included, so covering a name with a solid shape keeps it out of the PDF. PowerPoint, SVG, HTML, Markdown and project files keep every layer, including covered ones, so use PDF or an image when you've hidden something on purpose.
+- PDF: multi-page, or for print with bleed and crop marks. **Text in PDFs can be selected, copied and searched**, in any language, tables and charts included: each page is a picture of the design with its words laid invisibly on top, in the right places. Only words that can be seen are included, so covering a name with a solid shape keeps it out of the PDF. PowerPoint, SVG, HTML, Markdown and project files keep every layer, including covered ones, so use PDF or an image when you've hidden something on purpose.
 - **Print sheet** (Export menu): as many copies as fit on US Letter, A4, Legal, A3 or Tabloid, at real size, with cut marks, optional spacing and bleed. Either one sheet of copies per page (business cards: a sheet of fronts, then a sheet of backs), or each page once in order (for bulk-created cards or badges).
 - SVG, a standalone HTML page, a developer handoff zip (HTML, CSS tokens and a spec), and PowerPoint with editable text and shapes.
 - **Video (MP4 or WebM):** the pages as a video with their animations and page transitions, at 720p, 1080p, 1440p or 4K, with a set number of seconds per page or enough to show each page's animations. It records in real time in the browser, so it takes as long as the video lasts; the tab should stay open and in front. MP4 needs a browser that can record it (Chrome, Edge and Safari can); otherwise WebM is offered. **Background music:** add an audio file from your computer; it loops or is cut to the video's length and fades in and out. The music is used only for that video and isn't saved in the design.
@@ -206,7 +208,7 @@ Open the address it prints and enter your token. Then open a design and choose F
 
   It works for text, shapes, pen shapes, imported logos and silhouettes alike. "Only the dark parts" traces dark artwork on a light background. Models are flat raised shapes, not sculpted ones, and detail finer than about 0.2 mm is smoothed. The models are closed surfaces (every edge shared), which slicers need.
 - **Animated GIF** of the pages, as a slideshow, at 480 to 1080 px wide, with 1 to 5 seconds per page.
-- **Markdown (.md):** all the text, tables, chart data, links and alt text, in reading order.
+- **Markdown (.md):** all the text, tables, chart data, links and alt text, in reading order. Symbols that Markdown would act on are escaped.
 - **Only the selection,** as a PNG with a clear background or an SVG.
 - A project file (`.json`) holding everything, images included.
 - **Back up all my designs** (File menu): every design saved in this browser, in one zip that Open project file can bring back.
