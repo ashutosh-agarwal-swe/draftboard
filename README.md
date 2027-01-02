@@ -1,6 +1,6 @@
 # Draftboard
 
-Draftboard is a graphic design editor that runs in the browser, made by Screenside Signals (Screenside). It is **open source** under the GNU AGPL version 3, and a commercial licence is available. See [License](#license).
+Draftboard is a graphic design editor that runs in the browser. Licence: **Source-available (AGPL-3.0 + commercial licence)**. See [Licence](#licence).
 
 You pick a page size or template, add text, shapes, images, icons, charts and tables, and arrange them across several pages. A team can share designs and edit them together in real time. Designs export to PNG, JPG, PDF, SVG, PowerPoint, HTML, an animated GIF or Markdown.
 
@@ -27,7 +27,8 @@ The editor is one file, `index.html`, with no build step and nothing to install.
 - [Browser notes](#browser-notes)
 - [Third-party material](#third-party-material)
 - [Contributing](#contributing)
-- [License](#license)
+- [How this was built](#how-this-was-built)
+- [Licence](#licence)
 
 ## Quick start
 
@@ -214,7 +215,7 @@ Open the address it prints and enter your token. Then open a design and choose F
 - **Back up all my designs** (File menu): every design saved in this browser, in one zip that Open project file can bring back.
 
 **More tools from the same maker**
-- Draftboard doesn't open or edit PDFs. [screenside.ca](https://screenside.ca), also by Screenside Signals, has free PDF, image, text and developer tools that run on your device. Draftboard points there from the About screen and when someone tries to import a PDF. This link isn't part of the required credit, so copies of Draftboard may remove it.
+- Draftboard doesn't open or edit PDFs. [screenside.ca](https://screenside.ca), which I also made, has free PDF, image, text and developer tools that run on your device. Draftboard points there from the About screen and when someone tries to import a PDF. This link isn't part of the required credit, so copies of Draftboard may remove it.
 
 **Shared designs** (needs the team server)
 - Real-time co-editing:
@@ -278,7 +279,7 @@ There are two limitations to know about. Version history and Recently deleted co
 | `DRAFTBOARD_METRICS_TOKEN` | off | Turns on `/metrics` in the Prometheus format. At least 24 characters, sent as `Authorization: Bearer …`. |
 | `DRAFTBOARD_TELEMETRY` | on | `0` stops counting which features are used and recording editor errors on this server. Nothing is ever sent elsewhere, counts carry no names, and browsers that ask not to be tracked are left out. |
 | `DRAFTBOARD_PRIVACY_URL`, `DRAFTBOARD_TERMS_URL` | (none) | Links to your own policies, shown on the About screen. |
-| `DRAFTBOARD_GOOGLE_FONTS` | off | `1` loads the editor's fonts from Google, which shows Google each person's IP address. Better: run `node scripts/fetch-fonts.mjs` once, and the server serves them itself. With neither, designs use the fonts on each computer and may look slightly different. (Before version 1.2.0 this was on.) |
+| `DRAFTBOARD_GOOGLE_FONTS` | off | `1` loads the editor's fonts from Google, which shows Google each person's IP address. Better: run `node scripts/fetch-fonts.mjs` once, and the server serves them itself. With neither, designs use the fonts on each computer and may look slightly different. |
 
 Number settings must be plain numbers (`15`, not `15MB`); the server refuses to start otherwise, so a typing mistake can't switch a limit off. Names can be up to 200 characters, so email addresses work.
 
@@ -348,7 +349,7 @@ The workflow in `.github/workflows/pages.yml` runs the checks, publishes the edi
 - scripts are allowed only by the SHA-256 hashes of the editor's own scripts, worked out from the file on every run;
 - `connect-src 'none'`: there's no server, and the editor makes no network requests at all.
 
-It also adds the pages in `site/pages` (the front page, privacy, terms and accessibility, each in English and French), a 404 page, icons, link previews, structured data, `sitemap.xml`, `robots.txt`, `llms.txt` and `security.txt`. **If you host your own copy, change `site/site.json` and rewrite the legal pages:** they speak for Screenside Signals.
+It also adds the pages in `site/pages` (the front page, privacy, terms and accessibility, each in English and French), a 404 page, icons, link previews, structured data, `sitemap.xml`, `robots.txt`, `llms.txt` and `security.txt`. **If you host your own copy, change `site/site.json` and rewrite the legal pages:** they speak for me.
 
 **Fonts.** Each publish first downloads the 12 fonts in the editor's list with `scripts/fetch-fonts.mjs` and serves them from the site itself, so visitors never contact Google. If that download fails, the site is still published, with the three fonts kept in `site/fonts` and similar ones from each visitor's computer for the rest. For a team server, run the script once: it then serves the fonts too.
 
@@ -369,6 +370,8 @@ node scripts/build-site.mjs         # the public copy, in _site/
 ```
 
 GitHub runs all of it on every push, along with a scan for secrets, a check for known holes in the test tools, and CodeQL.
+
+Automated tests in a real browser cover the editor's features, including attack tests against hostile files, hostile teammates and the server.
 
 ## Keyboard
 
@@ -465,7 +468,7 @@ To report a security problem, use **Security › Report a vulnerability** on thi
 
 ## Clean-room policy
 
-Draftboard was written from scratch. Contributions must keep it that way ([CONTRIBUTING.md](CONTRIBUTING.md) has the details).
+Draftboard was developed without copying another design editor. Contributions must keep it that way ([CONTRIBUTING.md](CONTRIBUTING.md) has the details).
 
 **Never:**
 
@@ -503,26 +506,26 @@ Draftboard was written from scratch. Contributions must keep it that way ([CONTR
 - Diagrams from text accept Mermaid flowchart syntax. Mermaid is MIT-licensed; no Mermaid code is included.
 - No other third-party code or assets are included.
 
-## How this was made
-
-Draftboard was written with AI assistance, and directed, reviewed and tested by Screenside Signals. Every feature has automated tests in a real browser, including attack tests against hostile files, hostile teammates and the server.
-
 ## Contributing
 
 Draftboard isn't accepting outside code contributions for now: pull requests are closed without being merged. Bug reports, questions and requests are welcome as issues. [CONTRIBUTING.md](CONTRIBUTING.md) says what to include in a bug report and why outside code isn't taken.
 
 This repository uses **SHA-256** Git object IDs, so cloning it needs Git 2.30 or later. Commit IDs are 64 characters long.
 
-## License
+## How this was built
 
-Copyright 2026 Screenside Signals. Draftboard is **open source** under the [GNU Affero General Public License version 3](LICENSE) (AGPL-3.0-only), with three additional terms allowed by its section 7, written in [NOTICE](NOTICE). In short:
+I designed, tested and shipped this project. Much of the code was written with AI tools under my direction and review.
+
+## Licence
+
+Copyright 2026 Screenside Signals. Licence: **Source-available (AGPL-3.0 + commercial licence)**. Draftboard is distributed under the [GNU Affero General Public License version 3](LICENSE) (AGPL-3.0-only), with three additional terms allowed by its section 7, written in [NOTICE](NOTICE). In short:
 
 - **You may** use Draftboard for anything, including commercially, and change it and share it.
-- **If you change it and let people use it over a network** (for example, by hosting your own copy), you must offer those people your changed source code under the same license. The About screen's "Source code" link is how Draftboard does this; a changed copy must point it at its own source.
-- **Keep the attribution.** The About screen must keep "Built on Draftboard by Screenside Signals" with its link. The credit at the bottom of the editor is there by default and isn't a license condition.
+- **If you change it and let people use it over a network** (for example, by hosting your own copy), you must offer those people your changed source code under the same licence. The About screen's "Source code" link is how Draftboard does this; a changed copy must point it at its own source.
+- **Keep the attribution.** The About screen must keep "Built on Draftboard by Screenside Signals" with its link. The credit at the bottom of the editor is there by default and isn't a licence condition.
 - **Mark changed versions** as different, and don't use the names Draftboard, Screenside or Screenside Signals except to say where the work comes from.
 - **No warranty.**
 
-**Commercial licence:** Screenside Signals also licenses Draftboard under separate commercial terms, for anyone who can't meet the AGPL's conditions (for example, to ship a changed version without publishing its source). Email founder@joinscreenside.com.
+**Commercial licence:** I also offer Draftboard under separate commercial terms, for anyone who can't meet the AGPL's conditions (for example, to ship a changed version without publishing its source). Email ashutosh.agarwal@unb.ca.
 
-This summary is for convenience; LICENSE and NOTICE are what count. Screenside is the public brand of Screenside Signals.
+This summary is for convenience; LICENSE and NOTICE are what count.
