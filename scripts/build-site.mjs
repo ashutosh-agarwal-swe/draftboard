@@ -325,7 +325,7 @@ ${
       : `<div class="wrap doc">\n<article>\n${inner.trim()}\n</article>\n<nav class="toc" aria-label="${fr ? 'Sur cette page' : 'On this page'}"><b>${fr ? 'Sur cette page' : 'On this page'}</b><ul>${sections.map(([id, t]) => `<li><a href="#${id}">${t}</a></li>`).join('')}</ul></nav>\n</div>`
 }
 </main>
-<footer class="end"><div class="last"><h2>${fr ? 'La page est blanche. À vous de jouer.' : 'The page is blank. Go on.'}</h2><a class="cta" href="/${EDITOR}">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></div><nav aria-label="${fr ? 'Pied de page' : 'Footer'}">${nav.join('')}</nav><small>© 2026 ${esc(cfg.maker)}. ${fr ? 'Logiciel libre sous licence AGPL-3.0.' : 'Open source under the AGPL-3.0 licence.'}</small></footer>
+<footer class="end"><div class="last"><h2>${fr ? 'La page est blanche. À vous de jouer.' : 'The page is blank. Go on.'}</h2><a class="cta" href="/${EDITOR}">${fr ? "Ouvrir l'éditeur" : 'Open the editor'}</a></div><nav aria-label="${fr ? 'Pied de page' : 'Footer'}">${nav.join('')}</nav><small>© 2026 ${esc(cfg.maker)}. ${fr ? 'Code source disponible (AGPL-3.0 + licence commerciale).' : 'Source-available (AGPL-3.0 + commercial licence).'}</small></footer>
 ${landing ? `<script>${MAT_JS}</script>\n` : ''}</body>
 </html>
 `,
@@ -366,7 +366,7 @@ ${listed
 
 > ${description}
 
-Made by ${cfg.maker}. Open source (AGPL-3.0). The editor at ${url(EDITOR)} runs entirely in the browser, has no account, and sends nothing to a server.
+Made by ${cfg.maker}. Source-available (AGPL-3.0 + commercial licence). The editor at ${url(EDITOR)} runs entirely in the browser, has no account, and sends nothing to a server.
 
 ## Pages
 

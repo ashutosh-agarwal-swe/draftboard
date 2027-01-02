@@ -526,6 +526,6 @@ Copyright 2026 Screenside Signals. Licence: **Source-available (AGPL-3.0 + comme
 - **Mark changed versions** as different, and don't use the names Draftboard, Screenside or Screenside Signals except to say where the work comes from.
 - **No warranty.**
 
-**Commercial licence:** I also offer Draftboard under separate commercial terms, for anyone who can't meet the AGPL's conditions (for example, to ship a changed version without publishing its source). Email ashutosh.agarwal@unb.ca.
+**Commercial licence:** I also offer Draftboard under separate commercial terms, for anyone who can't meet the AGPL's conditions (for example, to ship a changed version without publishing its source). To ask about these terms, open an [issue on GitHub](https://github.com/ashutosh-agarwal-swe/draftboard/issues).
 
 This summary is for convenience; LICENSE and NOTICE are what count.
